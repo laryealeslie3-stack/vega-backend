@@ -21,9 +21,17 @@ export const VendorApplyBody = z.object({
   licenseNumber: z.string().trim().max(60).optional().describe('License/Registration number (optional)'),
   // Step 3 - Service categories
   categoryIds: z.array(uuid).min(1, 'Please select at least one service category').max(50),
-  // Step 4 - Serviceable areas
-  areaIds: z.array(uuid).min(1, 'Please select at least one serviceable area').max(100),
-});
+  // Step 4 - Serviceable areas: pick existing ones, or propose a new one when the list has none for you
+  areaIds: z.array(uuid).max(100).optional(),
+  serviceArea: z.object({
+    name: z.string().trim().min(1).max(100),
+    city: z.string().trim().min(1).max(80),
+    state: z.string().trim().min(1).max(80),
+    pincode: z.string().trim().max(12).optional(),
+    coordinates: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
+    radius: z.number().positive().max(500).optional(),
+  }).optional().describe('Used only when `areaIds` is empty. The area is created inactive; an admin activates it'),
+}).refine((b) => (b.areaIds?.length ?? 0) > 0 || b.serviceArea, { message: 'Please select at least one serviceable area', path: ['areaIds'] });
 
 export const ProfileBody = z.object({
   businessName: z.string().trim().min(1).max(150).optional(),
@@ -59,6 +67,23 @@ export const ServiceRequestBody = z.object({
   areaIds: z.array(uuid).max(100).optional().describe("Must be among the vendor's own areas (GET /vendor/locations)"),
   locationIds: z.array(uuid).max(100).optional().describe('Alias of areaIds (the app calls areas locations)'),
 }).refine((b) => (b.areaIds ?? b.locationIds ?? []).length > 0, { message: 'Please select at least one service area.', path: ['areaIds'] });
+export const EarningsQuery = z.object({ period: z.enum(['today', 'week', 'month', 'all']).default('month').describe('week = the last 7 days, month = this calendar month') });
+const EarningDay = z.object({ day: z.string().describe('YYYY-MM-DD'), jobs: z.number(), amount: z.number() });
+export const VendorEarningsDto = z.object({
+  period: z.enum(['today', 'week', 'month', 'all']),
+  gross: z.number().describe('Service prices of completed jobs (USD, before platform fee and tax)'),
+  platformCut: z.number().describe('Platform commission'),
+  serviceBoyAmount: z.number().describe('Share paid to service boys (0 unless the platform sets one)'),
+  net: z.number().describe('What the vendor keeps'),
+  jobs: z.number(),
+  pending: z.number().describe('Net not paid out yet'),
+  days: z.array(EarningDay),
+});
+export const DocumentBody = z.object({
+  url: z.string().url().max(500).describe('The `url` returned by POST /uploads'),
+  docType: z.string().trim().max(60).optional().describe('e.g. licence, insurance'),
+});
+export const DocumentDto = z.object({ id: z.string(), url: z.string(), docType: z.string().nullable(), createdAt: z.string() });
 export const ServiceUpdateBody = z.object({
   name: z.string().trim().min(1).max(150).optional(),
   description: z.string().trim().min(1).max(2000).optional(),

@@ -1,12 +1,17 @@
 import { z } from 'zod';
 import { one, rows, scalar } from '../../db/pg';
 import { authenticate, authorize } from '../../plugins/auth';
-import { bearer, errors, IdParams, MessageBody, uuid } from '../../schemas/common';
+import { bearer, errors, IdParams, MessageBody, offsetOf, PagingQuery, uuid } from '../../schemas/common';
+import { VendorPublicDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
 import { withCoordinates } from '../../utils/http';
 
 // ---------- schemas ----------
+const CustomerStatsDto = z.object({
+  totalBookings: z.number(), activeBookings: z.number(), completedBookings: z.number(), cancelledBookings: z.number(),
+  favoriteVendors: z.number(), reviewsGiven: z.number(),
+});
 const iso = z.string().describe('ISO 8601 timestamp');
 const nstr = z.string().nullable();
 
@@ -148,6 +153,28 @@ export const customerRoutes: AppPlugin = async (app) => {
     const b = req.body;
     const row = await one('fn_quote_request_create', [req.auth!.id, b.approxSquareFootage ?? null, b.floors ?? null, b.restrooms ?? null, b.specialRequirements ?? null, b.contactMethod, b.category]);
     return reply.code(201).send(row);
+  });
+
+  app.get('/me/stats', {
+    schema: { ...base, summary: 'Profile screen numbers', response: { 200: CustomerStatsDto, ...errors(401, 403) } },
+  }, async (req) => one('fn_customer_stats', [req.auth!.id]));
+
+  app.get('/me/favorites/vendors', {
+    schema: { ...base, summary: 'My favourite vendors', querystring: PagingQuery, response: { 200: z.array(VendorPublicDto), ...errors(400, 401, 403) } },
+  }, async (req) => (await rows<{ isOpen: boolean }>('fn_favorite_vendors', [req.auth!.id, req.query.limit, offsetOf(req.query)])).map((v) => ({ ...v, isStoreOpen: v.isOpen })));
+
+  app.put('/me/favorites/vendors/:id', {
+    schema: { ...base, summary: 'Add a vendor to my favourites (safe to repeat)', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 403, 404) } },
+  }, async (req) => {
+    await scalar('fn_favorite_add', [req.auth!.id, req.params.id]);
+    return { message: 'Added to favourites' };
+  });
+
+  app.delete('/me/favorites/vendors/:id', {
+    schema: { ...base, summary: 'Remove a vendor from my favourites', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 403) } },
+  }, async (req) => {
+    await scalar('fn_favorite_remove', [req.auth!.id, req.params.id]);
+    return { message: 'Removed from favourites' };
   });
 
   app.get('/quote-requests', {

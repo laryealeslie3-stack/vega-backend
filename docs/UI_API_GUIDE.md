@@ -869,3 +869,19 @@ Details and status per requirement: [UI_REQUIREMENTS.md](./UI_REQUIREMENTS.md).
 | Admin · Bookings chips | `GET /admin/bookings/counts` | `{ all, pending, confirmed, assigned, on_way, arrived, in_progress, completed, cancelled }` |
 | Admin · Admin Control dialog | `PATCH /admin/bookings/{id}/cancel` `{ reason }`, `/complete` `{ notes? }`, `/reassign` `{ serviceBoyId? \| vendorId?, notes? }`, `/restart` `{ notes? }` | Reassigning to another vendor returns the booking to `pending`; restart works on cancelled or in-flight bookings with a future time |
 | Admin · Settings | `GET /admin/settings`, `PUT /admin/settings` (send only what changes) | Fee, tax, default commission, time zone, booking slots, cancellation window, support contact. USD only |
+
+### 12b. Earnings, notifications, chat, favourites, uploads
+
+| Screen / feature | Endpoint | Notes |
+|---|---|---|
+| Vendor · earnings | `GET /vendor/earnings?period=today\|week\|month\|all` | `{ gross, platformCut, serviceBoyAmount, net, jobs, pending, days[] }`. Gross = service price (no fee or tax) |
+| Service boy · Earnings screen | `GET /service-boy/earnings?period=` | `{ total, jobs, pending, days[], recent[] }`; `GET /service-boy/stats` also has `todayEarnings`, `weekEarnings`, `monthEarnings`, `todayCompleted`, `weekJobs`, `monthJobs` |
+| Everyone · bell icon, notification lists | `GET /notifications?unread=true`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` | Same endpoints for every role. `data` holds ids to open the right screen (`bookingId`, `vendorId`, `serviceRequestId`). No push yet: refresh on focus |
+| Customer / vendor / service boy / admin · chat | `GET /bookings/{id}/messages?after=<last createdAt>`, `POST /bookings/{id}/messages` `{ body }` | One thread per booking. Poll every few seconds while the chat is open, passing the last `createdAt` as `after`. The chat screen needs the **booking id** (not a service-boy id) |
+| Customer · Profile "Favorites" and numbers | `GET /me/favorites/vendors`, `PUT` / `DELETE /me/favorites/vendors/{id}`, `GET /me/stats` | Stats: total / active / completed / cancelled bookings, favourites, reviews given |
+| Avatars, vendor logo, documents | `POST /uploads` `{ fileName, contentType, data(base64) }` then use the returned `url` | Images and PDFs up to 3 MB. Save the url with `PUT /me` (avatar) or `POST /vendor/documents` `{ url, docType? }` |
+| Service boy · Profile | `PUT /service-boy/profile` also takes `serviceArea`, `workingHours` | Free text, returned on the profile |
+| Vendor sign-up without areas | `POST /vendor/register` with `serviceArea { name, city, state, pincode?, coordinates?, radius? }` instead of `areaIds` | The area is created inactive; an admin activates it. Admins are notified |
+| Guests | `POST /bookings/quote` needs no login | `POST /bookings` still does |
+
+**Earnings rules (provisional, owner can change):** platform commission = the vendor's commission rate (set at approval) or the platform default 15%; the service boy gets `serviceBoySharePct` of the vendor net (admin setting, default 0 = the platform does not pay service boys); nothing is paid out automatically (no payout flow yet).

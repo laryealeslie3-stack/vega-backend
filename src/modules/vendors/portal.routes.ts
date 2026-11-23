@@ -3,6 +3,7 @@ import { env } from '../../config/env';
 import { one, rows, scalar } from '../../db/pg';
 import { bearer, errors, IdParams, MessageBody, offsetOf, PagingQuery } from '../../schemas/common';
 import { ReviewDto } from '../../schemas/booking';
+import { getSettings } from '../bookings/mapper';
 import { ReviewsQuery } from '../bookings/schemas';
 import { LocationDto, ServiceBoyCreatedDto, ServiceBoyDto, ServiceDto, ServiceRequestDto, VendorDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
@@ -16,6 +17,7 @@ import {
   BoyCreateBody, BoysQuery, BoyUpdateBody, LocationAddBody, LocationUpdateBody, ProfileBody, ServiceRequestBody,
   ServiceRequestsQuery, ServiceUpdateBody, VendorChangePasswordBody,
 } from './schemas';
+import { DocumentBody, DocumentDto, EarningsQuery, VendorEarningsDto } from './schemas';
 
 /** Vendor portal (role = vendor). Only approved vendors can log in. */
 export const vendorPortalRoutes: AppPlugin = async (app) => {
@@ -189,6 +191,44 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
       response: { 200: z.object({ latitude: z.number().nullable(), longitude: z.number().nullable(), updatedAt: z.string().nullable(), isOnline: z.boolean() }), ...errors(400, 401, 404) },
     },
   }, async (req) => one('fn_vendor_service_boy_location', [req.vendorId, req.params.id]));
+
+  app.get('/vendor/earnings', {
+    schema: {
+      ...base,
+      summary: 'My earnings (completed bookings)',
+      description:
+        'Per job: gross = service price, platform commission (my commission rate, else the platform default), the service-boy share (platform setting, 0 by default) and my net. ' +
+        '`pending` = net not paid out yet (there is no payout flow yet, so everything is pending).',
+      querystring: EarningsQuery,
+      response: { 200: VendorEarningsDto, ...errors(400, 401, 403) },
+    },
+  }, async (req) => {
+    const tz = (await getSettings()).timezone;
+    const period = req.query.period;
+    const [sum, days] = await Promise.all([one('fn_vendor_earnings', [req.vendorId, period, tz]), rows('fn_vendor_earnings_days', [req.vendorId, period, tz])]);
+    return { period, ...sum, days };
+  });
+
+  app.get('/vendor/documents', {
+    schema: { ...base, summary: 'My documents (licence, insurance ...)', response: { 200: z.array(DocumentDto), ...errors(401, 403) } },
+  }, async (req) => rows('fn_vendor_documents', [req.vendorId]));
+
+  app.post('/vendor/documents', {
+    schema: {
+      ...base,
+      summary: 'Attach a document',
+      description: 'Upload the file with `POST /uploads` first and send the returned `url` here. Admins see the documents on the application.',
+      body: DocumentBody,
+      response: { 201: DocumentDto, ...errors(400, 401, 403) },
+    },
+  }, async (req, reply) => reply.code(201).send(await one('fn_vendor_document_add', [req.vendorId, req.body.url, req.body.docType ?? null])));
+
+  app.delete('/vendor/documents/:id', {
+    schema: { ...base, summary: 'Remove a document', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 403, 404) } },
+  }, async (req) => {
+    await scalar('fn_vendor_document_delete', [req.vendorId, req.params.id]);
+    return { message: 'Document removed' };
+  });
 
   app.get('/vendor/reviews', {
     schema: { ...base, summary: 'Reviews of my store', querystring: ReviewsQuery, response: { 200: z.array(ReviewDto), ...errors(400, 401, 403) } },

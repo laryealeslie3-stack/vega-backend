@@ -27,14 +27,14 @@ The customer screens use their own option ids and a different price model. The b
 | 2.3 | **DONE** Service request: accept `locationIds` as alias of `areaIds`; return `areaCount`, `createdAt` (= submittedAt) | vendor add / my service requests |
 | 2.4 | **DONE** Vendor service-boy DTO: `activeJobsCount`, `completedJobsCount` | vendor Team |
 | 2.5 | **DONE** Vendor profile: `reviewCount` (= totalReviews), `operatingHours` | vendor profile |
-| 2.6 | **PARTLY DONE** (todayCompleted, weekJobs, monthJobs added; earnings and tips need the earnings rule D9/D17) `GET /service-boy/stats`: `todayCompleted`, `todayEarnings`, `weekEarnings`, `monthEarnings`, tips, `weekJobs`, `monthJobs`, `pendingPayout` (earnings rule D9/D17 needed) | service-boy home, earnings |
+| 2.6 | **DONE** (earnings use the provisional rules in migration 014; tips do not exist) `GET /service-boy/stats`: `todayCompleted`, `todayEarnings`, `weekEarnings`, `monthEarnings`, tips, `weekJobs`, `monthJobs`, `pendingPayout` (earnings rule D9/D17 needed) | service-boy home, earnings |
 | 2.7 | **DONE** Job DTO: `completedAt`, `acceptedAt`, `tip` | service-boy earnings, jobs |
-| 2.8 | **DEFERRED** (no data source for serviceArea / workingHours) Service-boy profile: `serviceArea`, `workingHours` | service-boy profile |
+| 2.8 | **DONE** Service-boy profile: `serviceArea`, `workingHours` | service-boy profile |
 | 2.9 | **DONE** `GET /vendors`: `categoryId`, `q` filters; fields `description`, `serviceNames` (minPrice optional) | customer vendors |
 | 2.10 | **DONE** `GET /categories`: bookable `key` (`home`, `car`, `office`) and `slug` | customer services / home |
 | 2.11 | **DONE** Vendor request: `businessInfo` city/state/address/pincode (or the app derives them from `serviceableAreas[0]`); drop gstNumber / documents rows | admin vendor requests |
 | 2.12 | **DONE** `GET /admin/bookings` and `GET /vendor/bookings`: `status` accepts a group (`active` = confirmed, assigned, on_way, arrived, in_progress) and a comma list | admin / vendor filters |
-| 2.13 | **DEFERRED** (creating a public area from an unauthenticated application needs a moderation rule; admin creates areas first for now) `POST /vendor/register`: accept `serviceArea{name,city,state,pincode,coordinates,radius}` when `areaIds` is empty (creates an inactive area), or the UI blocks until areas exist | vendor-register |
+| 2.13 | **DONE** (area created inactive; an admin activates it) `POST /vendor/register`: accept `serviceArea{name,city,state,pincode,coordinates,radius}` when `areaIds` is empty (creates an inactive area), or the UI blocks until areas exist | vendor-register |
 | 2.14 | **DONE** `QuoteRequestForm`: optional `category` (home custom footage uses it) | quote request |
 | 2.15 | **DONE** List paging: the app sends `limit` only (and an `offset` the backend ignores); support `offset` or fix the app | all lists |
 
@@ -50,13 +50,13 @@ The customer screens use their own option ids and a different price model. The b
 | 3.7 | **DONE** `PUT` / `DELETE /vendor/services/{id}` (edit goes through admin re-approval) | vendor services Edit / Delete |
 | 3.8 | **DONE** Bulk `PUT /vendor/pricing/{category}` `{overrides:[{field,key,enabled?,value?}]}` (or the app loops the per-key PUT) | `vendorApi.updatePricing` |
 | 3.9 | **DONE** `GET /vendor/service-boys/{id}/location` | vendor "Track" |
-| 3.10 | **PENDING DECISION** (earnings rule D9/D17) `GET /service-boy/earnings?period=today / week / month` + payout / withdraw | service-boy earnings |
-| 3.11 | **PENDING DECISION** (which events, which roles) Notifications: `GET /admin/notifications`, `PATCH .../{id}/read`, `POST .../read-all` (+ feeds for the other roles) | admin notifications (mock) |
+| 3.10 | **DONE** (earnings; withdraw / payout needs a payment provider, D4) `GET /service-boy/earnings?period=today / week / month` + payout / withdraw | service-boy earnings |
+| 3.11 | **DONE** (in-app feed for every role; push delivery needs a provider) Notifications: `GET /admin/notifications`, `PATCH .../{id}/read`, `POST .../read-all` (+ feeds for the other roles) | admin notifications (mock) |
 | 3.12 | **DONE** `GET/PUT /admin/settings` (platform fee, tax, commission, contact) | admin settings |
-| 3.13 | **PENDING DECISION** (who chats with whom, real time?) Chat: `GET/POST /bookings/{id}/messages` (threads per booking) | customer chat (demo today) |
-| 3.14 | **PENDING DECISION** (wallet / coupons / favourites / payment methods are not designed) Customer extras from the app's own list: wallet, favourites, coupons, payment methods, `customers/me/stats` | customer profile rows |
-| 3.15 | **PENDING DECISION** (storage: S3 / Cloudinary; Render has no disk) File upload (avatar, documents); needs a storage choice (Render has no disk) | profiles |
-| 3.16 | **PENDING DECISION** (guest browsing: should quotes be public?) Quote for guests (`POST /bookings/quote` public); the app's "Skip" uses a fake token | guest flow |
+| 3.13 | **DONE** (REST chat per booking, polling) Chat: `GET/POST /bookings/{id}/messages` (threads per booking) | customer chat (demo today) |
+| 3.14 | **PARTLY DONE** (favourites and stats done; wallet, coupons and payment methods need the payment decision D4) Customer extras from the app's own list: wallet, favourites, coupons, payment methods, `customers/me/stats` | customer profile rows |
+| 3.15 | **DONE** (stored in the database; images and PDFs up to 3 MB) File upload (avatar, documents); needs a storage choice (Render has no disk) | profiles |
+| 3.16 | **DONE** (quotes are public) Quote for guests (`POST /bookings/quote` public); the app's "Skip" uses a fake token | guest flow |
 
 Already in the backend (the app's own `MISSING_APIS.md` lists them as missing): areas CRUD incl. delete, vendor approve / reject (PATCH, with commissionRate / notes), vendor login status messages, vendor dashboard, service-boy dashboard / stats, job status / start / complete, `POST /service-boy/location`, `POST /quote-requests`.
 

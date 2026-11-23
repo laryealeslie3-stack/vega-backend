@@ -5,6 +5,7 @@ import { bearer, errors, IdParams, offsetOf } from '../../schemas/common';
 import { BookingDto, PricingDto, QuoteResponse, ReviewDto, SlotDto } from '../../schemas/booking';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
+import { strictLimit } from '../../plugins/security';
 import { getSettings, toBooking } from './mapper';
 import { computeQuote, describePricing, loadRules, loadVendorRules, type Selections, type Slug } from './pricing';
 import { AppError } from '../../utils/errors';
@@ -58,46 +59,48 @@ export const bookingRoutes: AppPlugin = async (app) => {
     },
   }, async (req) => rows('fn_vendor_availability', [req.params.id, req.query.date]));
 
+  app.post('/bookings/quote', {
+    config: { rateLimit: strictLimit(60) },
+    schema: {
+      ...pub,
+      summary: 'Price a booking and list the vendors that can do it',
+      description:
+        'No login needed, so guests can compare prices. The server always computes the price. `QUOTE_REQUIRED` (400) means the chosen option (e.g. an enterprise office) needs a custom quote.',
+      body: QuoteBody,
+      response: { 200: QuoteResponse, ...errors(400, 429) },
+    },
+  }, async (req) => {
+    const { category, selections, areaId } = req.body;
+    const [rules, s] = await Promise.all([loadRules(category), getSettings()]);
+    const quote = computeQuote(category, selections as Selections, rules, s.platformFee, s.taxRate);
+    const candidates = await rows<{ id: string; rating: number; businessName: string; totalReviews: number }>('fn_vendors_for_booking', [quote.categoryId, areaId ?? null]);
+    const byVendor = await loadVendorRules(category, candidates.map((v) => v.id));
+    const vendors = candidates
+      .map((v) => {
+        try {
+          return { ...v, quote: computeQuote(category, selections as Selections, byVendor.get(v.id) ?? rules, s.platformFee, s.taxRate) };
+        } catch (e) {
+          if (e instanceof AppError && e.code === 'OPTION_UNAVAILABLE') return null; // this vendor switched an option off
+          throw e;
+        }
+      })
+      .filter((v): v is NonNullable<typeof v> => v !== null)
+      .sort((a, b) => a.quote.total - b.quote.total || b.rating - a.rating)
+      .map((v) => ({ ...v, name: v.businessName, price: v.quote.servicePrice, discount: null as number | null, estimatedArrival: null as string | null, isAvailable: true }));
+    // badges come from real data: the best-rated vendor (with reviews) and, when there is a choice, the cheapest
+    const best = [...vendors].filter((v) => v.totalReviews > 0).sort((a, b) => b.rating - a.rating)[0];
+    const withBadges = vendors.map((v, i) => ({
+      ...v,
+      badge: v === best ? 'Top Rated' : i === 0 && vendors.length > 1 ? 'Budget Friendly' : null,
+    }));
+    return { quote, vendors: withBadges };
+  });
+
   // ---- Customer ----
   const customer: AppPlugin = async (c) => {
     c.addHook('preValidation', authenticate);
     c.addHook('preValidation', authorize('user'));
 
-    c.post('/bookings/quote', {
-      schema: {
-        ...priv,
-        summary: 'Price a booking and list the vendors that can do it',
-        description:
-          'The server always computes the price. `QUOTE_REQUIRED` (400) means the chosen option (e.g. an enterprise office) needs a custom quote.',
-        body: QuoteBody,
-        response: { 200: QuoteResponse, ...errors(400, 401, 403) },
-      },
-    }, async (req) => {
-      const { category, selections, areaId } = req.body;
-      const [rules, s] = await Promise.all([loadRules(category), getSettings()]);
-      const quote = computeQuote(category, selections as Selections, rules, s.platformFee, s.taxRate);
-      const candidates = await rows<{ id: string; rating: number; businessName: string; totalReviews: number }>('fn_vendors_for_booking', [quote.categoryId, areaId ?? null]);
-      const byVendor = await loadVendorRules(category, candidates.map((v) => v.id));
-      const vendors = candidates
-        .map((v) => {
-          try {
-            return { ...v, quote: computeQuote(category, selections as Selections, byVendor.get(v.id) ?? rules, s.platformFee, s.taxRate) };
-          } catch (e) {
-            if (e instanceof AppError && e.code === 'OPTION_UNAVAILABLE') return null; // this vendor switched an option off
-            throw e;
-          }
-        })
-        .filter((v): v is NonNullable<typeof v> => v !== null)
-        .sort((a, b) => a.quote.total - b.quote.total || b.rating - a.rating)
-        .map((v) => ({ ...v, name: v.businessName, price: v.quote.servicePrice, discount: null as number | null, estimatedArrival: null as string | null, isAvailable: true }));
-      // badges come from real data: the best-rated vendor (with reviews) and, when there is a choice, the cheapest
-      const best = [...vendors].filter((v) => v.totalReviews > 0).sort((a, b) => b.rating - a.rating)[0];
-      const withBadges = vendors.map((v, i) => ({
-        ...v,
-        badge: v === best ? 'Top Rated' : i === 0 && vendors.length > 1 ? 'Budget Friendly' : null,
-      }));
-      return { quote, vendors: withBadges };
-    });
 
     c.post('/bookings', {
       schema: {

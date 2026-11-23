@@ -19,6 +19,7 @@ const SettingsDto = z.object({
   platformFee: z.number().describe('USD added to every booking'),
   taxRate: z.number().describe('0.08 = 8%'),
   commissionPct: z.number().describe('Default platform commission in percent (recorded per vendor on approval; not applied to payouts yet)'),
+  serviceBoySharePct: z.number().describe('Share of the vendor net (after commission) paid to the service boy who did the job; 0 = the platform does not pay service boys'),
   cancellationWindowHours: z.number(),
   bookingExpiryMinutes: z.number(),
   timezone: z.string().describe('IANA time zone used for slots and "today"'),
@@ -30,6 +31,7 @@ const SettingsBody = z.object({
   platformFee: z.number().min(0).max(1000).optional(),
   taxRate: z.number().min(0).max(1).optional(),
   commissionPct: z.number().min(0).max(100).optional(),
+  serviceBoySharePct: z.number().min(0).max(100).optional(),
   cancellationWindowHours: z.number().int().min(0).max(720).optional(),
   bookingExpiryMinutes: z.number().int().min(1).max(10080).optional(),
   timezone: z.string().trim().min(1).max(60).refine(validZone, 'Unknown time zone').optional(),
@@ -39,7 +41,7 @@ const SettingsBody = z.object({
 });
 
 const KEYS: Record<keyof z.infer<typeof SettingsBody>, string> = {
-  platformFee: 'platform_fee', taxRate: 'tax_rate', commissionPct: 'commission_pct', cancellationWindowHours: 'cancellation_window_h',
+  platformFee: 'platform_fee', taxRate: 'tax_rate', commissionPct: 'commission_pct', serviceBoySharePct: 'service_boy_share_pct', cancellationWindowHours: 'cancellation_window_h',
   bookingExpiryMinutes: 'booking_expiry_min', timezone: 'timezone', bookingSlots: 'booking_slots', supportEmail: 'support_email', supportPhone: 'support_phone',
 };
 
@@ -50,6 +52,7 @@ const load = async () => {
     platformFee: s.platformFee,
     taxRate: s.taxRate,
     commissionPct: Number(m.commission_pct ?? 15),
+    serviceBoySharePct: Number(m.service_boy_share_pct ?? 0),
     cancellationWindowHours: Number(m.cancellation_window_h ?? 24),
     bookingExpiryMinutes: Number(m.booking_expiry_min ?? 30),
     timezone: s.timezone,

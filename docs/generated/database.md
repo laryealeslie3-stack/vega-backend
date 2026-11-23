@@ -1,7 +1,7 @@
 # Database reference
 
 > Generated from a PostgreSQL with every migration applied (schema `vega`), by `npm run docs:gen` — do not edit by hand.
-> 42 tables · 14 views · 124 `fn_*` functions · migrations: 001_schema, 002_auth_functions, 003_vendor_catalog, 004_ui_alignment, 005_service_boy_basics, 006_bookings_core, 007_dashboards_store, 008_customer_extras, 009_pricing_text_and_vendor_overrides, 010_vendor_approval_and_area_delete, 011_ui_pricing_alignment, 012_app_fields, 013_customer_actions_and_admin.
+> 44 tables · 15 views · 158 `fn_*` functions · migrations: 001_schema, 002_auth_functions, 003_vendor_catalog, 004_ui_alignment, 005_service_boy_basics, 006_bookings_core, 007_dashboards_store, 008_customer_extras, 009_pricing_text_and_vendor_overrides, 010_vendor_approval_and_area_delete, 011_ui_pricing_alignment, 012_app_fields, 013_customer_actions_and_admin, 014_earnings_notifications_chat.
 
 Legend: **in use** = read or written by the current API; **reserved** = created up front for a later module (payments, chat, reviews, ...), no endpoint touches it yet.
 
@@ -156,7 +156,7 @@ erDiagram
 | `services` | in use | 16 |
 | `service_area_map` | in use | 2 |
 | `service_requests` | in use | 17 |
-| `service_boys` | in use | 13 |
+| `service_boys` | in use | 15 |
 | `vendor_availability` | reserved | 5 |
 | `vendor_time_off` | reserved | 5 |
 
@@ -412,7 +412,9 @@ erDiagram
 
 ## Other tables
 
+- `favorite_vendors`
 - `schema_migrations`
+- `uploads`
 
 ## Views (typed row shapes returned by functions)
 
@@ -420,6 +422,7 @@ erDiagram
 - `v_areas`
 - `v_bookings`
 - `v_categories`
+- `v_chat_messages`
 - `v_pricing_rules`
 - `v_quote_requests`
 - `v_reviews`
@@ -468,6 +471,8 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_assert_vendor_selection` | `p_category_ids uuid[], p_area_ids uuid[]` | `void` |
 | `fn_booking_create` | `p_user_id uuid, p_category_id uuid, p_vendor_id uuid, p_service_name text, p_service_details text, p_scheduled_at timestamp with time zon...` | `SETOF vega.v_bookings` |
 | `fn_booking_customer_cancel` | `p_user_id uuid, p_id uuid, p_reason text` | `SETOF vega.v_bookings` |
+| `fn_booking_earning_insert` | `b vega.bookings` | `void` |
+| `fn_booking_earning_trigger` | `` | `trigger` |
 | `fn_booking_event` | `p_booking_id uuid, p_from text, p_to text, p_actor uuid, p_note text` | `void` |
 | `fn_booking_get` | `p_id uuid, p_user_id uuid, p_vendor_id uuid, p_service_boy_user_id uuid` | `SETOF vega.v_bookings` |
 | `fn_booking_reschedule` | `p_user_id uuid, p_id uuid, p_scheduled_at timestamp with time zone` | `SETOF vega.v_bookings` |
@@ -481,11 +486,30 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_category_create` | `p_name text, p_description text, p_icon text, p_color text, p_sort_order integer` | `SETOF vega.v_categories` |
 | `fn_category_delete` | `p_id uuid` | `void` |
 | `fn_category_update` | `p_id uuid, p_name text, p_description text, p_icon text, p_color text, p_sort_order integer, p_is_active boolean` | `SETOF vega.v_categories` |
+| `fn_chat_access` | `p_user_id uuid, p_booking_id uuid` | `vega.bookings` |
+| `fn_chat_messages` | `p_user_id uuid, p_booking_id uuid, p_after timestamp with time zone, p_limit integer` | `SETOF vega.v_chat_messages` |
+| `fn_chat_send` | `p_user_id uuid, p_booking_id uuid, p_body text` | `SETOF vega.v_chat_messages` |
+| `fn_customer_stats` | `p_user_id uuid` | `TABLE(total_bookings integer, active_bookings integer, completed_bookings integer, cancelled_bookings integer, favorite_vendors integer, ...` |
 | `fn_device_token_upsert` | `p_user_id uuid, p_token text, p_platform text` | `void` |
 | `fn_distance_km` | `lat1 numeric, lon1 numeric, lat2 numeric, lon2 numeric` | `numeric` |
+| `fn_favorite_add` | `p_user_id uuid, p_vendor_id uuid` | `void` |
+| `fn_favorite_remove` | `p_user_id uuid, p_vendor_id uuid` | `void` |
+| `fn_favorite_vendors` | `p_user_id uuid, p_limit integer, p_offset integer` | `SETOF vega.v_vendors_public` |
 | `fn_lock_job` | `p_user_id uuid, p_id uuid` | `vega.bookings` |
+| `fn_notification_read` | `p_user_id uuid, p_id uuid` | `SETOF vega.notifications` |
+| `fn_notifications` | `p_user_id uuid, p_only_unread boolean, p_limit integer, p_offset integer` | `SETOF vega.notifications` |
+| `fn_notifications_read_all` | `p_user_id uuid` | `integer` |
+| `fn_notifications_unread_count` | `p_user_id uuid` | `integer` |
+| `fn_notify` | `p_user_id uuid, p_type text, p_title text, p_body text, p_data jsonb` | `void` |
+| `fn_notify_admins` | `p_type text, p_title text, p_body text, p_data jsonb` | `void` |
+| `fn_notify_booking` | `` | `trigger` |
+| `fn_notify_chat_message` | `` | `trigger` |
+| `fn_notify_review` | `` | `trigger` |
+| `fn_notify_service_request` | `` | `trigger` |
+| `fn_notify_vendor_application` | `` | `trigger` |
 | `fn_password_reset_complete` | `p_token_hash text, p_password_hash text` | `boolean` |
 | `fn_password_reset_create` | `p_user_id uuid, p_token_hash text, p_expires_at timestamp with time zone` | `void` |
+| `fn_period_start` | `p_period text, p_tz text` | `timestamp with time zone` |
 | `fn_platform_setting_set` | `p_admin_id uuid, p_key text, p_value jsonb` | `void` |
 | `fn_platform_settings` | `` | `TABLE(key text, value jsonb)` |
 | `fn_pricing_for_slug` | `p_slug text` | `SETOF vega.v_pricing_rules` |
@@ -495,7 +519,10 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_refresh_token_rotate` | `p_old_hash text, p_new_hash text, p_expires_at timestamp with time zone` | `TABLE(status text, user_id uuid)` |
 | `fn_service_boy_create` | `p_vendor_id uuid, p_email text, p_password_hash text, p_name text, p_phone text` | `SETOF vega.v_service_boys` |
 | `fn_service_boy_delete` | `p_vendor_id uuid, p_id uuid` | `void` |
-| `fn_service_boy_extra_stats` | `p_user_id uuid, p_tz text` | `TABLE(today_completed integer, week_jobs integer, month_jobs integer)` |
+| `fn_service_boy_earnings` | `p_user_id uuid, p_period text, p_tz text` | `TABLE(total numeric, jobs integer, pending numeric)` |
+| `fn_service_boy_earnings_days` | `p_user_id uuid, p_period text, p_tz text` | `TABLE(day date, jobs integer, amount numeric)` |
+| `fn_service_boy_earnings_recent` | `p_user_id uuid, p_limit integer` | `TABLE(booking_id uuid, booking_code text, service_name text, amount numeric, completed_at timestamp with time zone, status text)` |
+| `fn_service_boy_extra_stats` | `p_user_id uuid, p_tz text` | `TABLE(today_completed integer, week_jobs integer, month_jobs integer, today_earnings numeric, week_earnings numeric, month_earnings numeric)` |
 | `fn_service_boy_get` | `p_id uuid, p_vendor_id uuid` | `SETOF vega.v_service_boys` |
 | `fn_service_boy_get_by_user` | `p_user_id uuid` | `SETOF vega.v_service_boys` |
 | `fn_service_boy_job_accept` | `p_user_id uuid, p_id uuid` | `SETOF vega.v_bookings` |
@@ -504,6 +531,7 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_service_boy_job_status` | `p_user_id uuid, p_id uuid, p_status text` | `SETOF vega.v_bookings` |
 | `fn_service_boy_jobs` | `p_user_id uuid, p_scope text, p_limit integer, p_offset integer` | `SETOF vega.v_bookings` |
 | `fn_service_boy_reviews` | `p_user_id uuid, p_limit integer, p_offset integer` | `SETOF vega.v_reviews` |
+| `fn_service_boy_set_extra` | `p_user_id uuid, p_service_area text, p_working_hours text` | `void` |
 | `fn_service_boy_set_online` | `p_user_id uuid, p_is_online boolean` | `SETOF vega.v_service_boys` |
 | `fn_service_boy_stats` | `p_user_id uuid` | `TABLE(total_jobs integer, completed_jobs integer, pending_jobs integer, today_jobs integer, average_rating numeric, total_reviews integer)` |
 | `fn_service_boy_update` | `p_vendor_id uuid, p_id uuid, p_name text, p_phone text, p_status text` | `SETOF vega.v_service_boys` |
@@ -515,6 +543,9 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_service_request_resubmit` | `p_vendor_id uuid, p_id uuid` | `SETOF vega.v_service_requests` |
 | `fn_set_updated_at` | `` | `trigger` |
 | `fn_status_list` | `p_status text` | `text[]` |
+| `fn_upload_create` | `p_owner_id uuid, p_file_name text, p_content_type text, p_data bytea` | `TABLE(id uuid, file_name text, content_type text, size integer)` |
+| `fn_upload_delete` | `p_owner_id uuid, p_id uuid` | `void` |
+| `fn_upload_get` | `p_id uuid` | `TABLE(content_type text, file_name text, data bytea)` |
 | `fn_user_bookings` | `p_user_id uuid, p_tab text, p_limit integer, p_offset integer` | `SETOF vega.v_bookings` |
 | `fn_user_create` | `p_email text, p_password_hash text, p_name text, p_phone text, p_role text, p_google_id text, p_avatar_url text, p_email_verified boolean...` | `SETOF vega.users` |
 | `fn_user_get_by_email` | `p_email text` | `SETOF vega.users` |
@@ -528,6 +559,7 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_user_update_preferences` | `p_user_id uuid, p_preferences jsonb` | `SETOF vega.users` |
 | `fn_user_update_profile` | `p_user_id uuid, p_name text, p_phone text, p_avatar_url text` | `SETOF vega.users` |
 | `fn_vendor_apply` | `p_email text, p_password_hash text, p_owner_name text, p_phone text, p_business_name text, p_description text, p_years_in_business intege...` | `TABLE(user_id uuid, vendor_id uuid)` |
+| `fn_vendor_apply_with_area` | `p_email text, p_password_hash text, p_owner_name text, p_phone text, p_business_name text, p_description text, p_years_in_business intege...` | `TABLE(user_id uuid, vendor_id uuid)` |
 | `fn_vendor_assignable_boys` | `p_vendor_id uuid, p_booking_id uuid` | `TABLE(id uuid, name text, phone text, avatar text, is_online boolean, rating numeric, availability text)` |
 | `fn_vendor_availability` | `p_vendor_id uuid, p_date date` | `TABLE(slot text, starts_at timestamp with time zone, available boolean)` |
 | `fn_vendor_booking_accept` | `p_vendor_id uuid, p_id uuid, p_actor uuid` | `SETOF vega.v_bookings` |
@@ -536,6 +568,11 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_vendor_booking_reject` | `p_vendor_id uuid, p_id uuid, p_actor uuid, p_reason text` | `SETOF vega.v_bookings` |
 | `fn_vendor_bookings` | `p_vendor_id uuid, p_status text, p_limit integer, p_offset integer` | `SETOF vega.v_bookings` |
 | `fn_vendor_dashboard` | `p_vendor_id uuid` | `TABLE(is_store_open boolean, total_services integer, total_locations integer, total_service_boys integer, total_bookings integer, pending...` |
+| `fn_vendor_document_add` | `p_vendor_id uuid, p_url text, p_doc_type text` | `SETOF vega.vendor_documents` |
+| `fn_vendor_document_delete` | `p_vendor_id uuid, p_id uuid` | `void` |
+| `fn_vendor_documents` | `p_vendor_id uuid` | `SETOF vega.vendor_documents` |
+| `fn_vendor_earnings` | `p_vendor_id uuid, p_period text, p_tz text` | `TABLE(gross numeric, platform_cut numeric, service_boy_amount numeric, net numeric, jobs integer, pending numeric)` |
+| `fn_vendor_earnings_days` | `p_vendor_id uuid, p_period text, p_tz text` | `TABLE(day date, jobs integer, amount numeric)` |
 | `fn_vendor_effective_pricing` | `p_slug text, p_vendor_ids uuid[]` | `TABLE(vendor_id uuid, category_id uuid, category_name text, rule_key text, label text, rule_type text, value numeric, platform_value nume...` |
 | `fn_vendor_get_by_id` | `p_vendor_id uuid` | `SETOF vega.v_vendors_admin` |
 | `fn_vendor_get_by_user` | `p_user_id uuid` | `SETOF vega.v_vendors_admin` |

@@ -1,7 +1,31 @@
 # API endpoint catalogue
 
 > Generated from the live OpenAPI spec by `npm run docs:gen` — do not edit by hand.
-> 136 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+> 154 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+
+## Notifications
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/notifications` | Bearer | My notifications (newest first) |
+| `PATCH` | `/api/v1/notifications/{id}/read` | Bearer | Mark one as read |
+| `POST` | `/api/v1/notifications/read-all` | Bearer | Mark everything as read |
+| `GET` | `/api/v1/notifications/unread-count` | Bearer | Number for the bell badge |
+
+## Chat
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/bookings/{id}/messages` | Bearer | Messages of a booking (oldest first) |
+| `POST` | `/api/v1/bookings/{id}/messages` | Bearer | Send a message |
+
+## Uploads
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/files/{id}` | Public | Download an uploaded file (public; the id is unguessable) |
+| `POST` | `/api/v1/uploads` | Bearer | Upload an image or PDF |
+| `DELETE` | `/api/v1/uploads/{id}` | Bearer | Delete one of my uploads |
 
 ## Admin: Settings
 
@@ -60,8 +84,12 @@ Customer extras: saved location, saved addresses, enterprise office quote reques
 | `POST` | `/api/v1/me/addresses` | Bearer | Add an address |
 | `DELETE` | `/api/v1/me/addresses/{id}` | Bearer | Delete an address |
 | `PUT` | `/api/v1/me/addresses/{id}` | Bearer | Edit an address (or make it the default) |
+| `GET` | `/api/v1/me/favorites/vendors` | Bearer | My favourite vendors |
+| `DELETE` | `/api/v1/me/favorites/vendors/{id}` | Bearer | Remove a vendor from my favourites |
+| `PUT` | `/api/v1/me/favorites/vendors/{id}` | Bearer | Add a vendor to my favourites (safe to repeat) |
 | `GET` | `/api/v1/me/location` | Bearer | The saved location and the service area it falls in |
 | `PUT` | `/api/v1/me/location` | Bearer | Save the device location (after the permission is granted) |
+| `GET` | `/api/v1/me/stats` | Bearer | Profile screen numbers |
 | `GET` | `/api/v1/quote-requests` | Bearer | My quote requests |
 | `POST` | `/api/v1/quote-requests` | Bearer | Request a custom quote (enterprise office) |
 
@@ -77,7 +105,7 @@ Customer booking flow: prices, slots, quote, place and view bookings
 | `PATCH` | `/api/v1/bookings/{id}/cancel` | Bearer | Cancel my booking |
 | `PATCH` | `/api/v1/bookings/{id}/reschedule` | Bearer | Move my booking to another time slot |
 | `POST` | `/api/v1/bookings/{id}/review` | Bearer | Rate a completed booking |
-| `POST` | `/api/v1/bookings/quote` | Bearer | Price a booking and list the vendors that can do it |
+| `POST` | `/api/v1/bookings/quote` | Public | Price a booking and list the vendors that can do it |
 | `GET` | `/api/v1/pricing/{category}` | Public | Options and prices for a booking flow (home / car / office) |
 | `GET` | `/api/v1/vendors/{id}/availability` | Public | Time slots of a vendor for a day (schedule screen) |
 | `GET` | `/api/v1/vendors/{id}/pricing/{category}` | Public | A vendor's own options, prices and descriptions for a category |
@@ -117,6 +145,10 @@ Vendor registration and the vendor portal (profile, locations, services, service
 |---|---|---|---|
 | `POST` | `/api/v1/vendor/change-password` | Bearer | Change password (signs out all sessions) |
 | `GET` | `/api/v1/vendor/dashboard` | Bearer | Home screen: stats + recent bookings |
+| `GET` | `/api/v1/vendor/documents` | Bearer | My documents (licence, insurance ...) |
+| `POST` | `/api/v1/vendor/documents` | Bearer | Attach a document |
+| `DELETE` | `/api/v1/vendor/documents/{id}` | Bearer | Remove a document |
+| `GET` | `/api/v1/vendor/earnings` | Bearer | My earnings (completed bookings) |
 | `GET` | `/api/v1/vendor/locations` | Bearer | List my service locations |
 | `POST` | `/api/v1/vendor/locations` | Bearer | Add a service location |
 | `DELETE` | `/api/v1/vendor/locations/{id}` | Bearer | Remove a location |
@@ -149,6 +181,7 @@ Service-boy portal: profile, online switch, location, jobs
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| `GET` | `/api/v1/service-boy/earnings` | Bearer | My earnings (Earnings screen) |
 | `GET` | `/api/v1/service-boy/jobs/{id}` | Bearer | Job details |
 | `PATCH` | `/api/v1/service-boy/jobs/{id}/accept` | Bearer | Accept a new job (button: Accept) |
 | `PATCH` | `/api/v1/service-boy/jobs/{id}/complete` | Bearer | Complete the job (in_progress → completed) |

@@ -145,8 +145,8 @@ describe('bookings core', () => {
     // area filter: the vendor only serves Manhattan
     assert.equal((await q({ ...home, areaId })).json().vendors.length, 1);
     assert.equal((await q({ ...home, areaId: otherArea })).json().vendors.length, 0);
-    assert.equal((await call('POST', '/bookings/quote', home)).statusCode, 401);
-    assert.equal((await call('POST', '/bookings/quote', home, vendorToken)).statusCode, 403);
+    assert.equal((await call('POST', '/bookings/quote', home)).statusCode, 200); // quotes are public (guests can compare prices)
+    assert.equal((await call('POST', '/bookings/quote', home, vendorToken)).statusCode, 200);
   });
 
   it('availability: slots of the day, past days are closed', async () => {
