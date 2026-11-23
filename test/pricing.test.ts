@@ -93,11 +93,48 @@ describe('option text and vendor overrides', () => {
     assert.equal(optionOf(car, 'carType', 'suv').examples, 'Honda CR-V, Toyota RAV4, Ford Explorer, Jeep Cherokee');
     assert.equal(optionOf(car, 'serviceType', 'full').durationLabel, '1-1.5 hours');
     assert.equal(optionOf(car, 'serviceType', 'exterior').included.length, 5);
-    assert.equal(optionOf(car, 'carType', 'luxury').examples, null); // nothing on the screens for it; admin can add
+    assert.equal(optionOf(car, 'carType', 'large').examples, 'Chevy Suburban, Ford F-150, Toyota Sienna, GMC Yukon');
+    assert.deepEqual(car.fields.find((f: any) => f.field === 'carType').options.map((o: any) => o.key), ['compact', 'sedan', 'suv', 'large']);
+    assert.deepEqual(car.fields.find((f: any) => f.field === 'serviceType').options.map((o: any) => [o.key, o.value]), [['exterior', 35], ['interior', 55], ['full', 79], ['detailing', 149]]);
+    assert.deepEqual(car.fields.find((f: any) => f.field === 'extras').options.map((o: any) => o.key), ['leather', 'odor', 'headlight', 'petHair', 'wax', 'engine']);
 
     const office = (await call('GET', '/pricing/office')).json();
     assert.equal(optionOf(office, 'serviceType', 'deep').durationLabel, '4-6 hours');
     assert.equal(optionOf(office, 'size', 'small').description, 'Home offices, startups, small teams (5-10 people)');
+    assert.equal(optionOf(office, 'size', 'small').examples, 'Up to 2,000 sq ft');
+    assert.deepEqual(office.fields.find((f: any) => f.field === 'serviceType').options.map((o: any) => o.key), ['standard', 'deep', 'disinfection', 'moveinout']);
+    assert.equal(office.fields.find((f: any) => f.field === 'extras').options.length, 8);
+    const restrooms = office.fields.find((f: any) => f.field === 'restrooms');
+    assert.equal(restrooms.includedCount, 2);
+    assert.equal(restrooms.extraPrice, 25);
+  });
+
+  it('prices follow the booking screens: car = fixed service price x car type; office = (size + restrooms) x service', async () => {
+    const quote = async (body: object) => (await call('POST', '/bookings/quote', body, cust)).json();
+    // car: Exterior $35 x compact 1 = 35; $5 fee; 8% tax = 43.2 -> 43
+    let r = await quote({ category: 'car', selections: { carType: 'compact', serviceType: 'exterior' } });
+    assert.equal(r.quote.servicePrice, 35);
+    assert.equal(r.quote.total, 43);
+    // car: Full Detailing $149 x large 1.5 = 223.5 -> 224, + wax 60 + leather 50 = 334; +5 = 339; tax 27.12 -> 366
+    r = await quote({ category: 'car', selections: { carType: 'large', serviceType: 'detailing', extras: ['wax', 'leather'] } });
+    assert.equal(r.quote.servicePrice, 334);
+    assert.equal(r.quote.total, 366);
+    // office: medium 299 + 3 extra restrooms (5 total) x 25 = 374; x Deep 1.5 = 561; + carpet 150 = 711; +5 = 716; tax 57.28 -> 773
+    r = await quote({ category: 'office', selections: { size: 'medium', serviceType: 'deep', restrooms: 5, extras: ['carpet'] } });
+    assert.equal(r.quote.servicePrice, 711);
+    assert.equal(r.quote.total, 773);
+    // the first two restrooms are included; the number is optional
+    r = await quote({ category: 'office', selections: { size: 'small', serviceType: 'standard', restrooms: 2 } });
+    assert.equal(r.quote.servicePrice, 149);
+    r = await quote({ category: 'office', selections: { size: 'small', serviceType: 'moveinout' } });
+    assert.equal(r.quote.servicePrice, 298); // 149 x 2
+    // quotes and unknown options
+    assert.equal((await quote({ category: 'office', selections: { size: 'enterprise', serviceType: 'standard' } })).code, 'QUOTE_REQUIRED');
+    assert.equal((await quote({ category: 'home', selections: { cleaningType: 'standard', bedrooms: 1, bathrooms: 1, footage: 'custom' } })).code, 'QUOTE_REQUIRED');
+    assert.equal((await quote({ category: 'car', selections: { carType: 'luxury', serviceType: 'exterior' } })).code, 'INVALID_OPTION'); // switched off
+    // numbers are accepted for bedroom / bathroom counts
+    r = await quote({ category: 'home', selections: { cleaningType: 'standard', bedrooms: 2, bathrooms: 1, footage: 'standard' } });
+    assert.equal(r.quote.servicePrice, 210);
   });
 
   it('with no overrides every vendor shows the platform price', async () => {
@@ -207,8 +244,8 @@ describe('option text and vendor overrides', () => {
     assert.equal(optionOf((await call('GET', '/admin/pricing/home', undefined, adminToken)).json(), 'extras', 'balcony').active, false); // admin still sees it
 
     // admin can add example car models for a vehicle size
-    const lux = await call('PUT', '/admin/pricing/car/car_type.luxury', { examples: 'Mercedes S-Class, BMW 7 Series, Audi A8' }, adminToken);
-    assert.equal(optionOf(lux.json(), 'carType', 'luxury').examples, 'Mercedes S-Class, BMW 7 Series, Audi A8');
+    const lux = await call('PUT', '/admin/pricing/car/car_type.large', { examples: 'Chevy Suburban, Ford F-150, Toyota Sienna, GMC Yukon, Cadillac Escalade' }, adminToken);
+    assert.equal(optionOf(lux.json(), 'carType', 'large').examples, 'Chevy Suburban, Ford F-150, Toyota Sienna, GMC Yukon, Cadillac Escalade');
     assert.equal((await call('PUT', '/admin/pricing/home/extra.oven', { value: 1 }, v1)).statusCode, 403);
     assert.equal((await call('GET', '/admin/pricing/home', undefined, v1)).statusCode, 403);
     assert.ok((await pool.query("SELECT count(*)::int AS n FROM admin_audit_log WHERE action = 'pricing.upsert'")).rows[0].n >= 4);

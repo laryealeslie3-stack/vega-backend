@@ -5,6 +5,7 @@ import { bearer, errors, MessageBody } from '../../schemas/common';
 import { ServiceBoyDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { toServiceBoy } from '../../utils/http';
+import { getSettings } from '../bookings/mapper';
 
 const ProfileBody = z.object({
   name: z.string().trim().min(1).max(100).optional(),
@@ -25,6 +26,9 @@ const StatsDto = z.object({
   averageRating: z.number(),
   totalReviews: z.number(),
   onTimeRate: z.number().nullable().describe('Not defined by the app yet, so always null'),
+  todayCompleted: z.number().describe('Jobs I completed today'),
+  weekJobs: z.number().describe('Jobs completed in the last 7 days'),
+  monthJobs: z.number().describe('Jobs completed this calendar month'),
 });
 
 /** Service-boy portal (role = serviceBoy). Jobs, earnings and stats arrive with the bookings module. */
@@ -35,7 +39,10 @@ export const serviceBoyRoutes: AppPlugin = async (app) => {
 
   app.get('/service-boy/stats', {
     schema: { ...base, summary: 'Home screen stats', response: { 200: StatsDto, ...errors(401, 403, 404) } },
-  }, async (req) => ({ ...(await one('fn_service_boy_stats', [req.auth!.id])), onTimeRate: null }));
+  }, async (req) => {
+    const [stats, extra] = await Promise.all([one('fn_service_boy_stats', [req.auth!.id]), getSettings().then((s) => one('fn_service_boy_extra_stats', [req.auth!.id, s.timezone]))]);
+    return { ...stats, ...extra, onTimeRate: null };
+  });
 
   app.get('/service-boy/profile', {
     schema: { ...base, summary: 'My profile (Profile screen)', response: { 200: ServiceBoyDto, ...errors(401, 403, 404) } },

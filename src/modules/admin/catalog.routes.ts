@@ -3,7 +3,7 @@ import { one, rows, scalar } from '../../db/pg';
 import { bearer, errors, IdParams, MessageBody, offsetOf, PagingQuery } from '../../schemas/common';
 import { AreaDto, CategoryDto, ServiceDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
-import { toArea } from '../../utils/http';
+import { toArea, toCategory } from '../../utils/http';
 import { AdminServicesQuery, AreaBody, CategoryBody } from './schemas';
 
 export const adminCatalogRoutes: AppPlugin = async (app) => {
@@ -12,20 +12,20 @@ export const adminCatalogRoutes: AppPlugin = async (app) => {
   // ---- Categories ----
   app.get('/admin/categories', {
     schema: { ...base, summary: 'List all categories (including inactive)', response: { 200: z.array(CategoryDto), ...errors(401, 403) } },
-  }, async () => rows('fn_categories', [false]));
+  }, async () => (await rows('fn_categories', [false])).map(toCategory));
 
   app.post('/admin/categories', {
     schema: { ...base, summary: 'Create a category', body: CategoryBody, response: { 201: CategoryDto, ...errors(400, 401, 403, 409) } },
   }, async (req, reply) => {
     const b = req.body;
-    return reply.code(201).send(await one('fn_category_create', [b.name, b.description ?? null, b.icon ?? null, b.color ?? null, b.sortOrder ?? null]));
+    return reply.code(201).send(toCategory(await one('fn_category_create', [b.name, b.description ?? null, b.icon ?? null, b.color ?? null, b.sortOrder ?? null])));
   });
 
   app.put('/admin/categories/:id', {
     schema: { ...base, summary: 'Update a category', params: IdParams, body: CategoryBody.partial(), response: { 200: CategoryDto, ...errors(400, 401, 403, 404, 409) } },
   }, async (req) => {
     const b = req.body;
-    return one('fn_category_update', [req.params.id, b.name ?? null, b.description ?? null, b.icon ?? null, b.color ?? null, b.sortOrder ?? null, b.isActive ?? null]);
+    return toCategory(await one('fn_category_update', [req.params.id, b.name ?? null, b.description ?? null, b.icon ?? null, b.color ?? null, b.sortOrder ?? null, b.isActive ?? null]));
   });
 
   app.delete('/admin/categories/:id', {

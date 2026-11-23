@@ -1,13 +1,14 @@
 import { z } from 'zod';
 import { one, rows } from '../../db/pg';
 import { bearer, errors, IdParams, offsetOf, PagingQuery, uuid } from '../../schemas/common';
-import { AssignableBoyDto, BookingCountsDto, BookingDto, BookingStatus } from '../../schemas/booking';
+import { AssignableBoyDto, BookingCountsDto, BookingDto } from '../../schemas/booking';
+import { StatusFilter } from '../bookings/schemas';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
 import { getSettings, toBooking } from '../bookings/mapper';
 import { vendorGuard } from './guard';
 
-const ListQuery = PagingQuery.extend({ status: BookingStatus.optional().describe('Filter chip: pending, confirmed, assigned, in_progress, completed ...') });
+const ListQuery = PagingQuery.extend({ status: StatusFilter.optional() });
 const RejectBody = z.object({ reason: z.string().trim().max(500).optional().describe('Optional — the Bookings screen has no reason box yet') }).nullish();
 const AssignBody = z.object({ serviceBoyId: uuid });
 
@@ -53,7 +54,7 @@ export const vendorBookingRoutes: AppPlugin = async (app) => {
       params: IdParams,
       response: { 200: z.array(AssignableBoyDto), ...errors(400, 401, 403, 404) },
     },
-  }, async (req) => rows('fn_vendor_assignable_boys', [req.vendorId, req.params.id]));
+  }, async (req) => (await rows<{ availability: string }>('fn_vendor_assignable_boys', [req.vendorId, req.params.id])).map((b) => ({ ...b, isBusy: b.availability === 'busy' })));
 
   app.patch('/vendor/bookings/:id/accept', {
     schema: { ...base, summary: 'Accept a pending booking (pending → confirmed)', params: IdParams, response: { 200: BookingDto, ...errors(400, 401, 403, 404, 409) } },

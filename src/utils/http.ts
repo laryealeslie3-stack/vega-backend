@@ -28,7 +28,20 @@ export const toLocation = (row: Row | null) => ({ ...withCoordinates(row), opera
 // Vendor "Services" screen fields: name, category, price, duration, isActive, bookingsCount, rating
 export const toService = (row: Row | null) => {
   const s = must(row);
-  return { ...s, category: s.categoryName, bookingsCount: s.totalBookings, availability: [] as unknown[] };
+  return { ...s, category: s.categoryName, basePrice: s.price, bookingsCount: s.totalBookings, availability: [] as unknown[] };
+};
+
+// Categories: `key` = bookable flow (home | car | office) or null; `slug` = url-style name
+const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+export const toCategory = (row: Row | null) => {
+  const c = must(row);
+  return { ...c, key: c.bookingKey ?? null, slug: slugify(String(c.name)) };
+};
+
+// Service request: the vendor screens also read areaCount / createdAt
+export const toServiceRequest = (row: Row | null) => {
+  const r = must(row);
+  return { ...r, areaCount: (r.serviceableAreaIds ?? r.serviceableAreas ?? []).length, createdAt: r.submittedAt };
 };
 
 // Admin "Vendors" list shows approved vendors as "active"; the pending filter includes under_review
@@ -58,6 +71,8 @@ export const toAdminVendor = (row: Row | null) => {
     rating: v.rating,
     totalReviews: v.totalReviews,
     reviewedAt: v.reviewedAt,
+    reviewCount: v.totalReviews,
+    operatingHours: v.operatingHours ?? null,
     commissionRate: v.commissionRate ?? null,
     adminNotes: v.adminNotes ?? null,
     createdAt: v.createdAt,
@@ -76,6 +91,11 @@ export const toVendorRequest = (row: Row | null) => {
       description: v.description,
       yearsInBusiness: v.yearsInBusiness,
       registrationNumber: v.registrationNumber ?? undefined,
+      // the sign-up form has no address: show the first service area instead
+      address: v.street ?? undefined,
+      city: v.city ?? v.serviceAreasList?.[0]?.city ?? undefined,
+      state: v.state ?? v.serviceAreasList?.[0]?.state ?? undefined,
+      pincode: v.pincode ?? v.serviceAreasList?.[0]?.pincode ?? undefined,
     },
     categories: v.categories,
     serviceableAreas: v.serviceAreasList,

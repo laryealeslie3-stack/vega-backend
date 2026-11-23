@@ -369,16 +369,18 @@ Applies to `booking/home/*`, `booking/car/*`, `booking/office/*`.
 | Flow | Screen id | Server key |
 |---|---|---|
 | Home | `standard`, `deep`, `moveinout` · beds `studio,1,2,3,4` · baths `1…5+` · footage `standard,large,verylarge,estate` · extras `oven,refrigerator,windows,laundry` | **same** (server also has bedrooms `5+`, extras `cabinets`, `garage`). Footage `custom` is not supported (needs a quote) |
-| Car type | `compact`, `sedan`, `suv`, `large` | `sedan`, `suv`, `truck`, `van`, `luxury` |
-| Car service | `exterior`, `interior`, `full`, `detailing` | `exterior`, `interior`, `full`, `premium` |
-| Car extras | `leather, odor, headlight, petHair, wax, engine` | `wax, engine, headlights, odor` |
-| Office size | `small, medium, large, enterprise` | **same** (`enterprise` → `QUOTE_REQUIRED`) |
-| Office service | `standard, deep, disinfection, moveinout` | `standard`, `deep`, `sanitization` |
-| Office extras | `carpet, windows, upholstery, floor, hvac, electronics, supplies, recycling` | `carpets, windows, kitchen, restrooms` |
+| Car type | `compact`, `sedan`, `suv`, `large` | **same** (multipliers 1 / 1.15 / 1.35 / 1.5) |
+| Car service | `exterior`, `interior`, `full`, `detailing` | **same** (fixed prices $35 / $55 / $79 / $149) |
+| Car extras | `leather, odor, headlight, petHair, wax, engine` | **same** |
+| Office size | `small, medium, large, enterprise` | **same** (fixed $149 / $299 / $549; `enterprise` → `QUOTE_REQUIRED`) |
+| Office service | `standard, deep, disinfection, moveinout` | **same** (multipliers 1 / 1.5 / 1.8 / 2) |
+| Office extras | `carpet, windows, upholstery, floor, hvac, electronics, supplies, recycling` | **same** |
+| Office restrooms | stepper, first 2 free, +$25 each | send `selections.restrooms` (1-20); described by the `restrooms` field of `GET /pricing/office` |
 
 Admins can add more options (`PUT /admin/pricing/{category}/{key}`), so a server-rendered list automatically shows them.
 
-* **Prices:** do not hard-code. The formula is `round(base × multiplier + surcharges + extras)`, then `+ platformFee`, `+ tax`; or just call the quote endpoint.
+* **Prices:** do not hard-code; call the quote endpoint. Formulas: home `round(base × cleaningMultiplier + surcharges + extras)`; car `round(service price × car-type multiplier) + extras`; office `round((size price + restroom surcharge) × service multiplier) + extras`; then `+ platformFee`, `+ tax`.
+* Bedroom / bathroom counts may be sent as numbers or strings. Home footage `custom` (over 10,000 sq. ft.) returns `QUOTE_REQUIRED`: send the customer to `POST /quote-requests` (with `category: "home"`).
 * Errors: `400 INVALID_OPTION` (key not in the list), `400 QUOTE_REQUIRED` (e.g. enterprise office).
 
 ### 5.4 Choose vendor — `(user)/booking/choose-cleaner.tsx` — ⏳ step 6

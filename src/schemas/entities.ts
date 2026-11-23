@@ -26,6 +26,8 @@ export const SessionDto = z.object({
 export const CategoryDto = z.object({
   id: uuid, name: z.string(), description: nstr, icon: nstr, color: nstr,
   sortOrder: z.number(), isActive: z.boolean(), servicesCount: z.number(), createdAt: iso,
+  key: z.enum(['home', 'car', 'office']).nullable().describe('Bookable flow (the `category` of POST /bookings/quote); null = not bookable online'),
+  slug: z.string().describe('URL-style name, e.g. home-cleaning'),
 });
 
 export const AreaDto = z.object({
@@ -46,7 +48,8 @@ export const ServiceDto = z.object({
   id: uuid, vendorId: uuid, vendorName: z.string(), vendorLogo: nstr, vendorRating: z.number(),
   categoryId: uuid, categoryName: z.string(), category: z.string().optional().describe('= categoryName (vendor Services screen)'),
   name: z.string(), description: nstr,
-  price: z.number().describe('USD'), duration: z.number().describe('minutes'), images: z.array(z.string()),
+  price: z.number().describe('USD'), basePrice: z.number().optional().describe('= price (vendor Services screen)'),
+  duration: z.number().describe('minutes'), images: z.array(z.string()),
   status: ServiceStatus, isActive: z.boolean(), rejectionReason: nstr,
   totalBookings: z.number(), bookingsCount: z.number().optional().describe('= totalBookings'),
   rating: z.number(), totalReviews: z.number(),
@@ -76,6 +79,8 @@ export const VendorDto = z.object({
   totalServiceBoys: z.number(), totalBookings: z.number(), totalRevenue: z.number(),
   rating: z.number(), totalReviews: z.number(),
   reviewedAt: nstr,
+  reviewCount: z.number().describe('= totalReviews (vendor profile screen)'),
+  operatingHours: nstr.describe('Free text, e.g. "8 AM - 8 PM"'),
   commissionRate: z.number().nullable().describe('Percent set at approval; null = platform default'),
   adminNotes: nstr,
   createdAt: iso,
@@ -89,6 +94,7 @@ export const VendorRequestDto = z.object({
   businessInfo: z.object({
     businessName: z.string(), description: nstr, yearsInBusiness: z.number().nullable(),
     registrationNumber: z.string().optional().describe('The licence / registration number, if the vendor entered one'),
+    address: z.string().optional(), city: z.string().optional(), state: z.string().optional(), pincode: z.string().optional(),
   }),
   categories: z.array(CategoryRef),
   serviceableAreas: z.array(AreaRef),
@@ -114,6 +120,8 @@ export const AdminVendorCreatedDto = z.object({
 export const VendorPublicDto = z.object({
   id: uuid, businessName: z.string(), logo: nstr, rating: z.number(), totalReviews: z.number(),
   totalBookings: z.number(), servicesCount: z.number(), isVerified: z.boolean(), joinedAt: iso,
+  description: nstr, serviceNames: z.array(z.string()).describe('Names of the vendor\'s approved services'),
+  isOpen: z.boolean().describe('Store open / closed'), isStoreOpen: z.boolean().optional().describe('= isOpen'),
 });
 
 // ---- Service requests (vendor "Add New Service" -> admin approval) ----
@@ -126,12 +134,16 @@ export const ServiceRequestDto = z.object({
   status: z.enum(['pending', 'approved', 'rejected']),
   submittedAt: iso, reviewedAt: nstr, reviewedBy: nstr, rejectionReason: nstr, notes: nstr,
   serviceId: uuid.nullable().describe('The live service created on approval'),
+  areaCount: z.number().describe('Number of serviceable areas'),
+  createdAt: iso.describe('= submittedAt'),
 });
 
 export const ServiceBoyDto = z.object({
   id: uuid, userId: uuid, vendorId: uuid, vendorName: z.string(), name: z.string(), email: z.string(), phone: nstr,
   avatar: nstr, status: z.enum(['active', 'inactive', 'suspended']), isOnline: z.boolean(), rating: z.number(),
   totalReviews: z.number(), completedJobs: z.number(), assignedJobs: z.number(),
+  activeJobsCount: z.number().optional().describe('Jobs not finished yet (assigned, on_way, arrived, in_progress)'),
+  completedJobsCount: z.number().optional().describe('= completedJobs'),
   completedOrders: z.number().optional().describe('= completedJobs (admin screen)'),
   assignedOrders: z.number().optional().describe('= assignedJobs (admin screen)'),
   createdAt: iso, joinedAt: iso,

@@ -6,8 +6,9 @@ export const IdParams = z.object({ id: uuid.describe('Record ID (UUID)') });
 export const PagingQuery = z.object({
   page: z.coerce.number().int().min(1).default(1).describe('Page number, starting at 1'),
   limit: z.coerce.number().int().min(1).max(100).default(50).describe('Page size (max 100)'),
+  offset: z.coerce.number().int().min(0).optional().describe('Rows to skip. When given it is used instead of `page`'),
 });
-export const offsetOf = (q: { page: number; limit: number }) => (q.page - 1) * q.limit;
+export const offsetOf = (q: { page: number; limit: number; offset?: number }) => q.offset ?? (q.page - 1) * q.limit;
 
 export const ErrorBody = z
   .object({

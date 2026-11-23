@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { one, rows } from '../../db/pg';
+import { toServiceRequest } from '../../utils/http';
 import { bearer, errors, IdParams, offsetOf, PagingQuery } from '../../schemas/common';
 import { ServiceRequestDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
@@ -14,7 +15,7 @@ export const adminServiceRequestRoutes: AppPlugin = async (app) => {
     schema: { ...base, summary: 'List service requests', querystring: PagingQuery.merge(ServiceRequestsAdminQuery), response: { 200: z.array(ServiceRequestDto), ...errors(400, 401, 403) } },
   }, async (req) => {
     const q = req.query;
-    return rows('fn_admin_service_requests', [q.status ?? null, q.search ?? null, q.limit, offsetOf(q)]);
+    return (await rows('fn_admin_service_requests', [q.status ?? null, q.search ?? null, q.limit, offsetOf(q)])).map(toServiceRequest);
   });
 
   app.get('/admin/service-requests/:id', {
@@ -22,7 +23,7 @@ export const adminServiceRequestRoutes: AppPlugin = async (app) => {
   }, async (req) => {
     const r = await one('fn_service_request_get', [req.params.id, null]);
     if (!r) throw notFound('Service request not found');
-    return r;
+    return toServiceRequest(r);
   });
 
   app.patch('/admin/service-requests/:id/approve', {
@@ -33,9 +34,9 @@ export const adminServiceRequestRoutes: AppPlugin = async (app) => {
       params: IdParams,
       response: { 200: ServiceRequestDto, ...errors(400, 401, 403, 404, 409) },
     },
-  }, async (req) => one('fn_admin_service_request_review', [req.params.id, req.auth!.id, true, null]));
+  }, async (req) => toServiceRequest(await one('fn_admin_service_request_review', [req.params.id, req.auth!.id, true, null])));
 
   app.patch('/admin/service-requests/:id/reject', {
     schema: { ...base, summary: 'Reject a service request (reason required)', params: IdParams, body: ReasonBody, response: { 200: ServiceRequestDto, ...errors(400, 401, 403, 404, 409) } },
-  }, async (req) => one('fn_admin_service_request_review', [req.params.id, req.auth!.id, false, req.body.reason]));
+  }, async (req) => toServiceRequest(await one('fn_admin_service_request_review', [req.params.id, req.auth!.id, false, req.body.reason])));
 };

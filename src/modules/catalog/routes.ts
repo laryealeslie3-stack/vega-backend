@@ -4,7 +4,7 @@ import { errors, IdParams, offsetOf, PagingQuery, uuid } from '../../schemas/com
 import { AreaDto, CategoryDto, ServiceDto, VendorPublicDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
-import { toArea } from '../../utils/http';
+import { toArea, toCategory } from '../../utils/http';
 
 const ServicesQuery = PagingQuery.extend({
   categoryId: uuid.optional().describe('Filter by category'),
@@ -12,7 +12,11 @@ const ServicesQuery = PagingQuery.extend({
   q: z.string().trim().min(1).max(100).optional().describe('Search name, description or vendor'),
   sort: z.enum(['price_asc', 'price_desc', 'rating', 'popular']).optional().describe('Default: popular'),
 });
-const VendorsQuery = PagingQuery.extend({ areaId: uuid.optional() });
+const VendorsQuery = PagingQuery.extend({
+  areaId: uuid.optional(),
+  categoryId: uuid.optional().describe('Only vendors that offer this category'),
+  q: z.string().trim().min(1).max(100).optional().describe('Search business name or description'),
+});
 const AreasQuery = z.object({ q: z.string().trim().min(1).max(100).optional() });
 
 // Public read-only catalog for customers (no login needed to browse). Only approved vendors/services appear.
@@ -21,7 +25,7 @@ export const catalogRoutes: AppPlugin = async (app) => {
 
   app.get('/categories', {
     schema: { tags, summary: 'List active categories', response: { 200: z.array(CategoryDto) } },
-  }, async () => rows('fn_categories', [true]));
+  }, async () => (await rows('fn_categories', [true])).map(toCategory));
 
   app.get('/areas', {
     schema: { tags, summary: 'List active service areas', querystring: AreasQuery, response: { 200: z.array(AreaDto), ...errors(400) } },
@@ -44,5 +48,6 @@ export const catalogRoutes: AppPlugin = async (app) => {
 
   app.get('/vendors', {
     schema: { tags, summary: 'List approved vendors', querystring: VendorsQuery, response: { 200: z.array(VendorPublicDto), ...errors(400) } },
-  }, async (req) => rows('fn_catalog_vendors', [req.query.areaId ?? null, req.query.limit, offsetOf(req.query)]));
+  }, async (req) => (await rows<{ isOpen: boolean }>('fn_catalog_vendors', [req.query.areaId ?? null, req.query.categoryId ?? null, req.query.q ?? null, req.query.limit, offsetOf(req.query)]))
+    .map((v) => ({ ...v, isStoreOpen: v.isOpen })));
 };

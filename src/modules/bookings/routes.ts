@@ -75,7 +75,7 @@ export const bookingRoutes: AppPlugin = async (app) => {
       const { category, selections, areaId } = req.body;
       const [rules, s] = await Promise.all([loadRules(category), getSettings()]);
       const quote = computeQuote(category, selections as Selections, rules, s.platformFee, s.taxRate);
-      const candidates = await rows<{ id: string; rating: number }>('fn_vendors_for_booking', [quote.categoryId, areaId ?? null]);
+      const candidates = await rows<{ id: string; rating: number; businessName: string; totalReviews: number }>('fn_vendors_for_booking', [quote.categoryId, areaId ?? null]);
       const byVendor = await loadVendorRules(category, candidates.map((v) => v.id));
       const vendors = candidates
         .map((v) => {
@@ -87,8 +87,15 @@ export const bookingRoutes: AppPlugin = async (app) => {
           }
         })
         .filter((v): v is NonNullable<typeof v> => v !== null)
-        .sort((a, b) => a.quote.total - b.quote.total || b.rating - a.rating);
-      return { quote, vendors };
+        .sort((a, b) => a.quote.total - b.quote.total || b.rating - a.rating)
+        .map((v) => ({ ...v, name: v.businessName, price: v.quote.servicePrice, discount: null as number | null, estimatedArrival: null as string | null, isAvailable: true }));
+      // badges come from real data: the best-rated vendor (with reviews) and, when there is a choice, the cheapest
+      const best = [...vendors].filter((v) => v.totalReviews > 0).sort((a, b) => b.rating - a.rating)[0];
+      const withBadges = vendors.map((v, i) => ({
+        ...v,
+        badge: v === best ? 'Top Rated' : i === 0 && vendors.length > 1 ? 'Budget Friendly' : null,
+      }));
+      return { quote, vendors: withBadges };
     });
 
     c.post('/bookings', {

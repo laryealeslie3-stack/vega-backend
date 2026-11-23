@@ -135,7 +135,7 @@ export interface ApiEndpoints {
   };
   /** All bookings — Admin: Bookings */
   'GET /admin/bookings': {
-    query: { page?: number; limit?: number; status?: "pending" | "confirmed" | "assigned" | "on_way" | "arrived" | "in_progress" | "completed" | "cancelled"; search?: string; vendorId?: string };
+    query: { page?: number; limit?: number; offset?: number; status?: string; search?: string; vendorId?: string };
     response: ({
       id: string;
       /** Human readable id, e.g. VOP00000012 */
@@ -143,6 +143,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -162,15 +164,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -182,6 +190,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     })[];
   };
   /** Booking details — Admin: Bookings */
@@ -194,6 +212,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -213,15 +233,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -233,6 +259,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     };
   };
   /** List all categories (including inactive) — Admin: Catalog */
@@ -248,6 +284,10 @@ export interface ApiEndpoints {
       servicesCount: number;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** Bookable flow (the `category` of POST /bookings/quote); null = not bookable online */
+      key: "home" | "car" | "office" | null;
+      /** URL-style name, e.g. home-cleaning */
+      slug: string;
     })[];
   };
   /** Create a category — Admin: Catalog */
@@ -272,6 +312,10 @@ export interface ApiEndpoints {
       servicesCount: number;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** Bookable flow (the `category` of POST /bookings/quote); null = not bookable online */
+      key: "home" | "car" | "office" | null;
+      /** URL-style name, e.g. home-cleaning */
+      slug: string;
     };
   };
   /** Delete a category (only if it has no services) — Admin: Catalog */
@@ -304,6 +348,10 @@ export interface ApiEndpoints {
       servicesCount: number;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** Bookable flow (the `category` of POST /bookings/quote); null = not bookable online */
+      key: "home" | "car" | "office" | null;
+      /** URL-style name, e.g. home-cleaning */
+      slug: string;
     };
   };
   /** Platform options of a category, including switched-off ones — Admin: Pricing */
@@ -418,7 +466,7 @@ export interface ApiEndpoints {
   };
   /** Enterprise office quote requests (newest first) — Admin: Bookings */
   'GET /admin/quote-requests': {
-    query: { page?: number; limit?: number; status?: "new" | "contacted" | "closed" };
+    query: { page?: number; limit?: number; offset?: number; status?: "new" | "contacted" | "closed" };
     response: ({
       id: string;
       customerName: string;
@@ -437,7 +485,7 @@ export interface ApiEndpoints {
   };
   /** List service boys (all vendors) — Admin: People */
   'GET /admin/service-boys': {
-    query: { page?: number; limit?: number; vendorId?: string; status?: "active" | "inactive" | "suspended"; search?: string };
+    query: { page?: number; limit?: number; offset?: number; vendorId?: string; status?: "active" | "inactive" | "suspended"; search?: string };
     response: ({
       id: string;
       userId: string;
@@ -453,6 +501,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -481,6 +533,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -512,6 +568,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -524,7 +584,7 @@ export interface ApiEndpoints {
   };
   /** List service requests — Admin: Catalog */
   'GET /admin/service-requests': {
-    query: { page?: number; limit?: number; status?: "pending" | "approved" | "rejected"; search?: string };
+    query: { page?: number; limit?: number; offset?: number; status?: "pending" | "approved" | "rejected"; search?: string };
     response: ({
       id: string;
       vendorId: string;
@@ -553,6 +613,10 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     })[];
   };
   /** Service request details — Admin: Catalog */
@@ -586,6 +650,10 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     };
   };
   /** Approve a service request — Admin: Catalog */
@@ -619,6 +687,10 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     };
   };
   /** Reject a service request (reason required) — Admin: Catalog */
@@ -656,11 +728,15 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     };
   };
   /** List live services — Admin: Catalog */
   'GET /admin/services': {
-    query: { page?: number; limit?: number; categoryId?: string; vendorId?: string; status?: "pending" | "approved" | "rejected" | "inactive"; search?: string };
+    query: { page?: number; limit?: number; offset?: number; categoryId?: string; vendorId?: string; status?: "pending" | "approved" | "rejected" | "inactive"; search?: string };
     response: ({
       id: string;
       vendorId: string;
@@ -675,6 +751,8 @@ export interface ApiEndpoints {
       description: string | null;
       /** USD */
       price: number;
+      /** = price (vendor Services screen) */
+      basePrice?: number;
       /** minutes */
       duration: number;
       images: string[];
@@ -693,7 +771,7 @@ export interface ApiEndpoints {
   };
   /** List customers — Admin: People */
   'GET /admin/users': {
-    query: { page?: number; limit?: number; status?: "active" | "inactive" | "suspended"; search?: string };
+    query: { page?: number; limit?: number; offset?: number; status?: "active" | "inactive" | "suspended"; search?: string };
     response: ({
       id: string;
       name: string;
@@ -741,7 +819,7 @@ export interface ApiEndpoints {
   };
   /** Vendor applications (VendorListingRequest shape) — Admin: Vendors */
   'GET /admin/vendor-requests': {
-    query: { page?: number; limit?: number; status?: "pending" | "under_review" | "approved" | "rejected"; search?: string };
+    query: { page?: number; limit?: number; offset?: number; status?: "pending" | "under_review" | "approved" | "rejected"; search?: string };
     response: ({
       id: string;
       contactInfo: {
@@ -755,6 +833,10 @@ export interface ApiEndpoints {
         yearsInBusiness: number | null;
         /** The licence / registration number, if the vendor entered one */
         registrationNumber?: string;
+        address?: string;
+        city?: string;
+        state?: string;
+        pincode?: string;
       };
       categories: ({
         id: string;
@@ -796,6 +878,10 @@ export interface ApiEndpoints {
         yearsInBusiness: number | null;
         /** The licence / registration number, if the vendor entered one */
         registrationNumber?: string;
+        address?: string;
+        city?: string;
+        state?: string;
+        pincode?: string;
       };
       categories: ({
         id: string;
@@ -843,6 +929,10 @@ export interface ApiEndpoints {
         yearsInBusiness: number | null;
         /** The licence / registration number, if the vendor entered one */
         registrationNumber?: string;
+        address?: string;
+        city?: string;
+        state?: string;
+        pincode?: string;
       };
       categories: ({
         id: string;
@@ -888,6 +978,10 @@ export interface ApiEndpoints {
         yearsInBusiness: number | null;
         /** The licence / registration number, if the vendor entered one */
         registrationNumber?: string;
+        address?: string;
+        city?: string;
+        state?: string;
+        pincode?: string;
       };
       categories: ({
         id: string;
@@ -915,7 +1009,7 @@ export interface ApiEndpoints {
   };
   /** List vendors — Admin: Vendors */
   'GET /admin/vendors': {
-    query: { page?: number; limit?: number; status?: "active" | "pending" | "under_review" | "approved" | "rejected" | "suspended"; search?: string };
+    query: { page?: number; limit?: number; offset?: number; status?: "active" | "pending" | "under_review" | "approved" | "rejected" | "suspended"; search?: string };
     response: ({
       id: string;
       /** Owner name (the admin Vendors list calls it name) */
@@ -953,6 +1047,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -1012,6 +1110,10 @@ export interface ApiEndpoints {
         rating: number;
         totalReviews: number;
         reviewedAt: string | null;
+        /** = totalReviews (vendor profile screen) */
+        reviewCount: number;
+        /** Free text, e.g. "8 AM - 8 PM" */
+        operatingHours: string | null;
         /** Percent set at approval; null = platform default */
         commissionRate: number | null;
         adminNotes: string | null;
@@ -1065,6 +1167,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -1118,6 +1224,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -1165,6 +1275,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -1216,6 +1330,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -1266,6 +1384,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -1312,6 +1434,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -1475,7 +1601,7 @@ export interface ApiEndpoints {
   };
   /** My bookings (Upcoming / Previous tabs) — Bookings */
   'GET /bookings': {
-    query: { page?: number; limit?: number; tab?: "upcoming" | "previous" };
+    query: { page?: number; limit?: number; offset?: number; tab?: "upcoming" | "previous" };
     response: ({
       id: string;
       /** Human readable id, e.g. VOP00000012 */
@@ -1483,6 +1609,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -1502,15 +1630,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -1522,6 +1656,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     })[];
   };
   /** Place a booking — Bookings */
@@ -1530,15 +1674,15 @@ export interface ApiEndpoints {
       category: "home";
       selections: {
         /** standard | deep | moveinout */
-        cleaningType: string;
+        cleaningType: string | number;
         /** studio | 1 | 2 | 3 | 4 | 5+ */
-        bedrooms: string;
+        bedrooms: string | number;
         /** 1 | 2 | 3 | 4 | 5+ */
-        bathrooms: string;
-        /** standard | large | verylarge | estate */
-        footage: string;
+        bathrooms: string | number;
+        /** standard | large | verylarge | estate (custom = over 10,000 sq. ft. needs a quote) */
+        footage: string | number;
         /** Extra service keys (see GET /pricing/{category}) */
-        extras?: string[];
+        extras?: (string | number)[];
       };
       /** Chosen from the vendors returned by POST /bookings/quote */
       vendorId: string;
@@ -1557,12 +1701,12 @@ export interface ApiEndpoints {
     } | {
       category: "car";
       selections: {
-        /** sedan | suv | truck | van | luxury */
-        carType: string;
-        /** exterior | interior | full | premium */
-        serviceType: string;
+        /** compact | sedan | suv | large */
+        carType: string | number;
+        /** exterior | interior | full | detailing */
+        serviceType: string | number;
         /** Extra service keys (see GET /pricing/{category}) */
-        extras?: string[];
+        extras?: (string | number)[];
       };
       /** Chosen from the vendors returned by POST /bookings/quote */
       vendorId: string;
@@ -1582,11 +1726,13 @@ export interface ApiEndpoints {
       category: "office";
       selections: {
         /** small | medium | large (enterprise needs a custom quote) */
-        size: string;
-        /** standard | deep | sanitization */
-        serviceType: string;
+        size: string | number;
+        /** standard | deep | disinfection | moveinout */
+        serviceType: string | number;
+        /** Number of restrooms; the first 2 are included, each extra one adds a surcharge */
+        restrooms?: number;
         /** Extra service keys (see GET /pricing/{category}) */
-        extras?: string[];
+        extras?: (string | number)[];
       };
       /** Chosen from the vendors returned by POST /bookings/quote */
       vendorId: string;
@@ -1610,6 +1756,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -1629,15 +1777,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -1649,6 +1803,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     };
   };
   /** Booking details — Bookings */
@@ -1661,6 +1825,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -1680,15 +1846,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -1700,6 +1872,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     };
   };
   /** Price a booking and list the vendors that can do it — Bookings */
@@ -1708,37 +1890,39 @@ export interface ApiEndpoints {
       category: "home";
       selections: {
         /** standard | deep | moveinout */
-        cleaningType: string;
+        cleaningType: string | number;
         /** studio | 1 | 2 | 3 | 4 | 5+ */
-        bedrooms: string;
+        bedrooms: string | number;
         /** 1 | 2 | 3 | 4 | 5+ */
-        bathrooms: string;
-        /** standard | large | verylarge | estate */
-        footage: string;
+        bathrooms: string | number;
+        /** standard | large | verylarge | estate (custom = over 10,000 sq. ft. needs a quote) */
+        footage: string | number;
         /** Extra service keys (see GET /pricing/{category}) */
-        extras?: string[];
+        extras?: (string | number)[];
       };
       areaId?: string;
     } | {
       category: "car";
       selections: {
-        /** sedan | suv | truck | van | luxury */
-        carType: string;
-        /** exterior | interior | full | premium */
-        serviceType: string;
+        /** compact | sedan | suv | large */
+        carType: string | number;
+        /** exterior | interior | full | detailing */
+        serviceType: string | number;
         /** Extra service keys (see GET /pricing/{category}) */
-        extras?: string[];
+        extras?: (string | number)[];
       };
       areaId?: string;
     } | {
       category: "office";
       selections: {
         /** small | medium | large (enterprise needs a custom quote) */
-        size: string;
-        /** standard | deep | sanitization */
-        serviceType: string;
+        size: string | number;
+        /** standard | deep | disinfection | moveinout */
+        serviceType: string | number;
+        /** Number of restrooms; the first 2 are included, each extra one adds a surcharge */
+        restrooms?: number;
         /** Extra service keys (see GET /pricing/{category}) */
-        extras?: string[];
+        extras?: (string | number)[];
       };
       areaId?: string;
     };
@@ -1777,6 +1961,13 @@ export interface ApiEndpoints {
         isVerified: boolean;
         /** ISO 8601 timestamp */
         joinedAt: string;
+        description: string | null;
+        /** Names of the vendor's approved services */
+        serviceNames: string[];
+        /** Store open / closed */
+        isOpen: boolean;
+        /** = isOpen */
+        isStoreOpen?: boolean;
         /** This vendor's own price for the chosen options (its overrides applied) */
         quote: {
           category: "home" | "car" | "office";
@@ -1799,6 +1990,17 @@ export interface ApiEndpoints {
             amount: number;
           })[];
         };
+        /** = businessName */
+        name: string;
+        /** = quote.servicePrice (before fee and tax; the screen adds the fee and tax itself) */
+        price: number;
+        /** Always null: there are no promotions yet */
+        discount: number | null;
+        /** Top Rated (best rating with reviews) or Budget Friendly (cheapest of several) */
+        badge: string | null;
+        /** Always null for now: arrival times need vendor locations; the screen shows its default */
+        estimatedArrival: string | null;
+        isAvailable: boolean;
       })[];
     };
   };
@@ -1815,6 +2017,10 @@ export interface ApiEndpoints {
       servicesCount: number;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** Bookable flow (the `category` of POST /bookings/quote); null = not bookable online */
+      key: "home" | "car" | "office" | null;
+      /** URL-style name, e.g. home-cleaning */
+      slug: string;
     })[];
   };
   /** Current user — Me */
@@ -2080,6 +2286,8 @@ export interface ApiEndpoints {
       specialRequirements?: string;
       /** Preferred contact method */
       contactMethod?: "phone" | "email";
+      /** office = enterprise office; home = over 10,000 sq. ft. */
+      category?: "office" | "home";
     };
     response: {
       id: string;
@@ -2104,10 +2312,12 @@ export interface ApiEndpoints {
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2124,6 +2334,12 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     };
@@ -2135,10 +2351,12 @@ export interface ApiEndpoints {
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2155,6 +2373,12 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     };
@@ -2171,10 +2395,12 @@ export interface ApiEndpoints {
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2191,6 +2417,12 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     };
@@ -2202,10 +2434,12 @@ export interface ApiEndpoints {
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2222,6 +2456,12 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     };
@@ -2233,10 +2473,12 @@ export interface ApiEndpoints {
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2253,6 +2495,12 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     };
@@ -2268,10 +2516,12 @@ export interface ApiEndpoints {
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2288,21 +2538,29 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     };
   };
   /** Active jobs (Active tab) — Service Boy */
   'GET /service-boy/jobs/assigned': {
-    query: { page?: number; limit?: number };
+    query: { page?: number; limit?: number; offset?: number };
     response: ({
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2319,21 +2577,29 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     })[];
   };
   /** Finished jobs (History tab: completed and cancelled) — Service Boy */
   'GET /service-boy/jobs/completed': {
-    query: { page?: number; limit?: number };
+    query: { page?: number; limit?: number; offset?: number };
     response: ({
       id: string;
       bookingId: string;
       serviceName: string;
+      category: string | null;
       serviceDescription: string | null;
       customerName: string;
       customerPhone: string | null;
       address: string | null;
+      city: string | null;
       serviceAddress: string | null;
       coordinates?: {
         lat: number;
@@ -2350,6 +2616,12 @@ export interface ApiEndpoints {
       distanceKm: number | null;
       /** e.g. "2.5 km"; needs a recent location update */
       distance: string | null;
+      /** ISO 8601 timestamp */
+      acceptedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
     })[];
@@ -2381,6 +2653,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -2413,6 +2689,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -2437,6 +2717,12 @@ export interface ApiEndpoints {
       totalReviews: number;
       /** Not defined by the app yet, so always null */
       onTimeRate: number | null;
+      /** Jobs I completed today */
+      todayCompleted: number;
+      /** Jobs completed in the last 7 days */
+      weekJobs: number;
+      /** Jobs completed this calendar month */
+      monthJobs: number;
     };
   };
   /** Go online / offline (Home screen switch) — Service Boy */
@@ -2459,6 +2745,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -2471,7 +2761,7 @@ export interface ApiEndpoints {
   };
   /** Search services — Catalog */
   'GET /services': {
-    query: { page?: number; limit?: number; categoryId?: string; areaId?: string; q?: string; sort?: "price_asc" | "price_desc" | "rating" | "popular" };
+    query: { page?: number; limit?: number; offset?: number; categoryId?: string; areaId?: string; q?: string; sort?: "price_asc" | "price_desc" | "rating" | "popular" };
     response: ({
       id: string;
       vendorId: string;
@@ -2486,6 +2776,8 @@ export interface ApiEndpoints {
       description: string | null;
       /** USD */
       price: number;
+      /** = price (vendor Services screen) */
+      basePrice?: number;
       /** minutes */
       duration: number;
       images: string[];
@@ -2519,6 +2811,8 @@ export interface ApiEndpoints {
       description: string | null;
       /** USD */
       price: number;
+      /** = price (vendor Services screen) */
+      basePrice?: number;
       /** minutes */
       duration: number;
       images: string[];
@@ -2537,7 +2831,7 @@ export interface ApiEndpoints {
   };
   /** My bookings (optionally by status) — Vendor: Bookings */
   'GET /vendor/bookings': {
-    query: { page?: number; limit?: number; status?: "pending" | "confirmed" | "assigned" | "on_way" | "arrived" | "in_progress" | "completed" | "cancelled" };
+    query: { page?: number; limit?: number; offset?: number; status?: string };
     response: ({
       id: string;
       /** Human readable id, e.g. VOP00000012 */
@@ -2545,6 +2839,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -2564,15 +2860,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -2584,6 +2886,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     })[];
   };
   /** Booking details — Vendor: Bookings */
@@ -2596,6 +2908,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -2615,15 +2929,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -2635,6 +2955,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     };
   };
   /** Accept a pending booking (pending → confirmed) — Vendor: Bookings */
@@ -2647,6 +2977,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -2666,15 +2998,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -2686,6 +3024,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     };
   };
   /** Assign a service boy (confirmed → assigned) — Vendor: Bookings */
@@ -2701,6 +3049,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -2720,15 +3070,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -2740,6 +3096,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     };
   };
   /** Service boys for the Assign dialog, marked available or busy — Vendor: Bookings */
@@ -2753,6 +3119,8 @@ export interface ApiEndpoints {
       isOnline: boolean;
       rating: number;
       availability: "available" | "busy";
+      /** = availability is busy */
+      isBusy: boolean;
     })[];
   };
   /** Reject a pending booking — Vendor: Bookings */
@@ -2769,6 +3137,8 @@ export interface ApiEndpoints {
       code: string;
       serviceName: string;
       category: string | null;
+      /** = category (admin / web screens) */
+      categoryName: string | null;
       serviceDetails: string | null;
       customerId: string;
       customerName: string;
@@ -2788,15 +3158,21 @@ export interface ApiEndpoints {
       scheduledTime: string;
       address: string | null;
       addressDetails: Record<string, unknown>;
+      /** = addressDetails.city */
+      city: string | null;
       coordinates?: {
         lat: number;
         lng: number;
       };
       instructions?: string;
+      /** = instructions */
+      notes?: string;
       selections: Record<string, unknown>;
       /** Total in USD */
       amount: number;
       totalAmount: number;
+      /** = totalAmount */
+      finalAmount: number;
       priceBreakdown: {
         servicePrice: number;
         platformFee: number;
@@ -2808,6 +3184,16 @@ export interface ApiEndpoints {
       cancelledBy?: string;
       /** ISO 8601 timestamp */
       createdAt: string;
+      /** ISO 8601 timestamp */
+      confirmedAt?: string;
+      /** ISO 8601 timestamp */
+      assignedAt?: string;
+      /** ISO 8601 timestamp */
+      startedAt?: string;
+      /** ISO 8601 timestamp */
+      completedAt?: string;
+      /** ISO 8601 timestamp */
+      cancelledAt?: string;
     };
   };
   /** Counts for the filter chips (All / Pending / Confirmed / ...) — Vendor: Bookings */
@@ -2864,6 +3250,8 @@ export interface ApiEndpoints {
         code: string;
         serviceName: string;
         category: string | null;
+        /** = category (admin / web screens) */
+        categoryName: string | null;
         serviceDetails: string | null;
         customerId: string;
         customerName: string;
@@ -2883,15 +3271,21 @@ export interface ApiEndpoints {
         scheduledTime: string;
         address: string | null;
         addressDetails: Record<string, unknown>;
+        /** = addressDetails.city */
+        city: string | null;
         coordinates?: {
           lat: number;
           lng: number;
         };
         instructions?: string;
+        /** = instructions */
+        notes?: string;
         selections: Record<string, unknown>;
         /** Total in USD */
         amount: number;
         totalAmount: number;
+        /** = totalAmount */
+        finalAmount: number;
         priceBreakdown: {
           servicePrice: number;
           platformFee: number;
@@ -2903,6 +3297,16 @@ export interface ApiEndpoints {
         cancelledBy?: string;
         /** ISO 8601 timestamp */
         createdAt: string;
+        /** ISO 8601 timestamp */
+        confirmedAt?: string;
+        /** ISO 8601 timestamp */
+        assignedAt?: string;
+        /** ISO 8601 timestamp */
+        startedAt?: string;
+        /** ISO 8601 timestamp */
+        completedAt?: string;
+        /** ISO 8601 timestamp */
+        cancelledAt?: string;
       })[];
     };
   };
@@ -3172,6 +3576,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -3187,6 +3595,8 @@ export interface ApiEndpoints {
       phone?: string;
       description?: string;
       yearsInBusiness?: number | string;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours?: string;
     };
     response: {
       id: string;
@@ -3225,6 +3635,10 @@ export interface ApiEndpoints {
       rating: number;
       totalReviews: number;
       reviewedAt: string | null;
+      /** = totalReviews (vendor profile screen) */
+      reviewCount: number;
+      /** Free text, e.g. "8 AM - 8 PM" */
+      operatingHours: string | null;
       /** Percent set at approval; null = platform default */
       commissionRate: number | null;
       adminNotes: string | null;
@@ -3256,7 +3670,7 @@ export interface ApiEndpoints {
   };
   /** List my service boys — Vendor */
   'GET /vendor/service-boys': {
-    query: { page?: number; limit?: number; status?: string; q?: string };
+    query: { page?: number; limit?: number; offset?: number; status?: string; q?: string };
     response: ({
       id: string;
       userId: string;
@@ -3272,6 +3686,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -3304,6 +3722,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -3341,6 +3763,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -3374,6 +3800,10 @@ export interface ApiEndpoints {
       totalReviews: number;
       completedJobs: number;
       assignedJobs: number;
+      /** Jobs not finished yet (assigned, on_way, arrived, in_progress) */
+      activeJobsCount?: number;
+      /** = completedJobs */
+      completedJobsCount?: number;
       /** = completedJobs (admin screen) */
       completedOrders?: number;
       /** = assignedJobs (admin screen) */
@@ -3415,6 +3845,10 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     })[];
   };
   /** Submit a new service for admin approval (Add New Service screen) — Vendor */
@@ -3429,7 +3863,9 @@ export interface ApiEndpoints {
       /** Minutes */
       duration: number;
       /** Must be among the vendor's own areas (GET /vendor/locations) */
-      areaIds: string[];
+      areaIds?: string[];
+      /** Alias of areaIds (the app calls areas locations) */
+      locationIds?: string[];
     };
     response: {
       id: string;
@@ -3459,6 +3895,10 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     };
   };
   /** Service request details — Vendor */
@@ -3492,6 +3932,10 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     };
   };
   /** Resubmit a rejected request — Vendor */
@@ -3525,6 +3969,10 @@ export interface ApiEndpoints {
       notes: string | null;
       /** The live service created on approval */
       serviceId: string | null;
+      /** Number of serviceable areas */
+      areaCount: number;
+      /** = submittedAt */
+      createdAt: string;
     };
   };
   /** List my live services — Vendor */
@@ -3543,6 +3991,8 @@ export interface ApiEndpoints {
       description: string | null;
       /** USD */
       price: number;
+      /** = price (vendor Services screen) */
+      basePrice?: number;
       /** minutes */
       duration: number;
       images: string[];
@@ -3576,6 +4026,8 @@ export interface ApiEndpoints {
       description: string | null;
       /** USD */
       price: number;
+      /** = price (vendor Services screen) */
+      basePrice?: number;
       /** minutes */
       duration: number;
       images: string[];
@@ -3629,7 +4081,7 @@ export interface ApiEndpoints {
   };
   /** List approved vendors — Catalog */
   'GET /vendors': {
-    query: { page?: number; limit?: number; areaId?: string };
+    query: { page?: number; limit?: number; offset?: number; areaId?: string; categoryId?: string; q?: string };
     response: ({
       id: string;
       businessName: string;
@@ -3641,6 +4093,13 @@ export interface ApiEndpoints {
       isVerified: boolean;
       /** ISO 8601 timestamp */
       joinedAt: string;
+      description: string | null;
+      /** Names of the vendor's approved services */
+      serviceNames: string[];
+      /** Store open / closed */
+      isOpen: boolean;
+      /** = isOpen */
+      isStoreOpen?: boolean;
     })[];
   };
   /** Time slots of a vendor for a day (schedule screen) — Bookings */

@@ -55,7 +55,7 @@ click **Authorize** (top right) → paste the token → all locked endpoints now
 ### Other commands
 | Command | Purpose |
 |---|---|
-| `npm test` | 69 tests (files run one after another): spins up a temporary Postgres, applies the migrations, calls the API (no setup needed) |
+| `npm test` | 71 tests (files run one after another): spins up a temporary Postgres, applies the migrations, calls the API (no setup needed) |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` then `npm start` | Production build / run (`dist/`) |
 | `npm run db:apply` | Apply new migration files only |
@@ -77,6 +77,8 @@ db/migrations/              numbered, idempotent SQL: tables, views, functions (
   008_customer_extras.sql     customer location, saved addresses, enterprise office quote requests
   009_pricing_text_and_vendor_overrides.sql   option descriptions / included / durations / example car models; admin defaults + vendor overrides
   010_vendor_approval_and_area_delete.sql  vendor commission rate + notes on approval, safe area delete
+  011_ui_pricing_alignment.sql  car and office options, prices and texts exactly as the booking screens show them
+  012_app_fields.sql          extra fields / filters the screens read (category key, booking timestamps, vendor list, status groups ...)
 scripts/                    apply-sql.ts (migration runner), create-admin.ts, local-db.ts (embedded Postgres), gen-docs.ts (generated docs)
 docs/                       ARCHITECTURE, DESIGN, WORKFLOWS, UI_REQUIREMENTS, generated/ and ui-audit/ (index: docs/README.md)
 src/

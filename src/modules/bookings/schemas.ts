@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { PagingQuery, uuid } from '../../schemas/common';
 import { BookingStatus } from '../../schemas/booking';
 
-const option = z.string().trim().min(1).max(40);
+// numbers are accepted too (the apps send bedroom / bathroom counts as numbers)
+const option = z.union([z.string().trim().min(1).max(40), z.number()]);
 const extras = z.array(option).max(20).default([]).describe('Extra service keys (see GET /pricing/{category})');
 
 // What each booking flow collects (the option keys come from GET /pricing/{category})
@@ -10,17 +11,18 @@ const HomeSelections = z.object({
   cleaningType: option.describe('standard | deep | moveinout'),
   bedrooms: option.describe('studio | 1 | 2 | 3 | 4 | 5+'),
   bathrooms: option.describe('1 | 2 | 3 | 4 | 5+'),
-  footage: option.describe('standard | large | verylarge | estate'),
+  footage: option.describe('standard | large | verylarge | estate (custom = over 10,000 sq. ft. needs a quote)'),
   extras,
 });
 const CarSelections = z.object({
-  carType: option.describe('sedan | suv | truck | van | luxury'),
-  serviceType: option.describe('exterior | interior | full | premium'),
+  carType: option.describe('compact | sedan | suv | large'),
+  serviceType: option.describe('exterior | interior | full | detailing'),
   extras,
 });
 const OfficeSelections = z.object({
   size: option.describe('small | medium | large (enterprise needs a custom quote)'),
-  serviceType: option.describe('standard | deep | sanitization'),
+  serviceType: option.describe('standard | deep | disinfection | moveinout'),
+  restrooms: z.number().int().min(1).max(20).optional().describe('Number of restrooms; the first 2 are included, each extra one adds a surcharge'),
   extras,
 });
 
@@ -60,8 +62,14 @@ export const AvailabilityQuery = z.object({ date: z.iso.date().describe('YYYY-MM
 export const MyBookingsQuery = PagingQuery.extend({
   tab: z.enum(['upcoming', 'previous']).optional().describe('Upcoming = not completed/cancelled; Previous = completed/cancelled'),
 });
+const STATUS_TOKENS: string[] = [...BookingStatus.options, 'active'];
+/** `confirmed`, a comma list (`confirmed,assigned`) or the group `active` (confirmed, assigned, on_way, arrived, in_progress) */
+export const StatusFilter = z.string().trim().max(120)
+  .refine((v) => v.split(',').every((t) => STATUS_TOKENS.includes(t.trim())), 'Unknown booking status')
+  .transform((v) => v.split(',').map((t) => t.trim()).join(','))
+  .describe('One status, a comma list (confirmed,assigned) or the group `active` (confirmed, assigned, on_way, arrived, in_progress)');
 export const BookingStatusQuery = PagingQuery.extend({
-  status: BookingStatus.optional(),
+  status: StatusFilter.optional(),
   search: z.string().trim().max(100).optional(),
   vendorId: uuid.optional(),
 });

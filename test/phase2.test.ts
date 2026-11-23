@@ -91,6 +91,8 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     const cats = (await call('GET', '/categories')).json();
     assert.deepEqual(cats.map((c: any) => c.name), ['Home Cleaning', 'Office Cleaning', 'Car Cleaning']);
     assert.equal(cats[0].icon, 'home-outline');
+    assert.deepEqual(cats.map((c: any) => c.key), ['home', 'office', 'car']); // the bookable flows
+    assert.equal(cats[0].slug, 'home-cleaning');
     homeCat = cats[0].id;
     carCat = cats[2].id;
 
@@ -144,6 +146,8 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal(r.businessInfo.registrationNumber, 'LIC-123');
     assert.equal(r.businessInfo.yearsInBusiness, 5);
     assert.equal(r.businessInfo.gstNumber, undefined); // not collected by the UI
+    assert.equal(r.businessInfo.city, 'New York'); // from the first service area (the form has no address)
+    assert.equal(r.businessInfo.state, 'NY');
     assert.equal(r.serviceableAreas.length, 2);
     assert.equal(r.categories.length, 2);
     assert.equal(r.status, 'pending');
@@ -212,6 +216,7 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal((await call('POST', '/vendor/service-requests', { ...req, serviceName: '' }, vendorToken)).json().message.includes('service name'), true);
     assert.equal((await call('POST', '/vendor/service-requests', { ...req, price: 0 }, vendorToken)).statusCode, 400);
     assert.equal((await call('POST', '/vendor/service-requests', { ...req, areaIds: [] }, vendorToken)).statusCode, 400);
+    assert.equal((await call('POST', '/vendor/service-requests', { ...req, areaIds: undefined }, vendorToken)).statusCode, 400);
 
     // only areas the vendor serves
     const third = (await call('POST', '/admin/areas', { name: 'Queens', city: 'New York', state: 'NY' }, adminToken)).json().id;
@@ -220,6 +225,8 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     const created = await call('POST', '/vendor/service-requests', req, vendorToken);
     assert.equal(created.statusCode, 201, created.body);
     requestId = created.json().id;
+    assert.equal(created.json().areaCount, 1); // the vendor screens
+    assert.equal(created.json().createdAt, created.json().submittedAt);
     assert.equal(created.json().status, 'pending');
     assert.equal(created.json().categoryName, 'Home Cleaning');
     assert.equal(created.json().serviceableAreas[0].name, 'Manhattan');
@@ -280,6 +287,8 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal(admin.completedOrders, 0);
     const v = (await call('GET', '/vendor/service-boys', undefined, vendorToken)).json()[0];
     assert.equal(v.assignedJobs, 0);
+    assert.equal(v.activeJobsCount, 0);
+    assert.equal(v.completedJobsCount, 0);
     assert.equal((await call('PUT', `/vendor/service-boys/${created.json().id}`, { status: 'inactive' }, vendorToken)).json().status, 'inactive');
     assert.equal((await call('DELETE', `/vendor/service-boys/${created.json().id}`, undefined, vendorToken)).statusCode, 200);
   });
@@ -326,5 +335,30 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal((await call('GET', '/admin/users', undefined, other.token)).statusCode, 403);
     const audit = await pool.query('SELECT count(*)::int AS n FROM admin_audit_log');
     assert.ok(audit.rows[0].n >= 8);
+  });
+
+  it('app aliases: `locationIds` works like `areaIds`; vendor profile has reviewCount and operating hours', async () => {
+    const alias = await call('POST', '/vendor/service-requests', {
+      categoryId: homeCat, serviceName: 'Alias Service', description: 'Created with locationIds', price: 50, duration: 60, locationIds: [manhattan],
+    }, vendorToken);
+    assert.equal(alias.statusCode, 201, alias.body);
+    assert.equal(alias.json().serviceableAreaIds[0], manhattan);
+
+    const put = await call('PUT', '/vendor/profile', { operatingHours: '8 AM - 8 PM' }, vendorToken);
+    assert.equal(put.statusCode, 200, put.body);
+    assert.equal(put.json().operatingHours, '8 AM - 8 PM');
+    assert.equal(put.json().reviewCount, 0);
+    assert.equal((await call('GET', '/vendor/profile', undefined, vendorToken)).json().operatingHours, '8 AM - 8 PM');
+
+    // public vendor list: description, service names, open flag, category / search filters
+    const list = (await call('GET', '/vendors')).json();
+    assert.ok(list.length >= 1);
+    assert.equal(typeof list[0].isOpen, 'boolean');
+    assert.ok(Array.isArray(list[0].serviceNames));
+    assert.ok((await call('GET', `/vendors?categoryId=${homeCat}`)).json().length >= 1);
+    assert.equal((await call('GET', `/vendors?categoryId=${carCat}&q=zzz-nothing`)).json().length, 0);
+    const found = (await call('GET', '/vendors?q=sparkle')).json();
+    assert.ok(found.length >= 1 && found.every((v: any) => /sparkle/i.test(v.businessName)));
+    assert.equal((await call('GET', '/vendors?offset=1000')).json().length, 0); // offset skips rows
   });
 });

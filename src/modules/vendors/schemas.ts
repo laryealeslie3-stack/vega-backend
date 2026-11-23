@@ -31,6 +31,7 @@ export const ProfileBody = z.object({
   phone: z.string().trim().min(10).max(20).optional(),
   description: z.string().trim().max(500).optional(),
   yearsInBusiness: years,
+  operatingHours: z.string().trim().max(100).optional().describe('Free text, e.g. "8 AM - 8 PM"'),
 });
 
 export const VendorChangePasswordBody = z.object({
@@ -55,9 +56,9 @@ export const ServiceRequestBody = z.object({
   description: z.string().trim().min(1, 'Please enter a service description.').max(2000),
   price: z.number().positive('Please enter a valid price.').max(100000).describe('USD'),
   duration: z.number().int().positive('Please enter a valid duration.').max(1440).describe('Minutes'),
-  areaIds: z.array(uuid).min(1, 'Please select at least one service area.').max(100)
-    .describe("Must be among the vendor's own areas (GET /vendor/locations)"),
-});
+  areaIds: z.array(uuid).max(100).optional().describe("Must be among the vendor's own areas (GET /vendor/locations)"),
+  locationIds: z.array(uuid).max(100).optional().describe('Alias of areaIds (the app calls areas locations)'),
+}).refine((b) => (b.areaIds ?? b.locationIds ?? []).length > 0, { message: 'Please select at least one service area.', path: ['areaIds'] });
 export const ServiceRequestsQuery = z.object({ status: z.enum(['pending', 'approved', 'rejected']).optional() });
 
 export const BoyCreateBody = z.object({

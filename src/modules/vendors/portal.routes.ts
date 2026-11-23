@@ -6,7 +6,7 @@ import { LocationDto, ServiceBoyCreatedDto, ServiceBoyDto, ServiceDto, ServiceRe
 import type { AppPlugin } from '../../types/app';
 import { hashPassword, randomToken } from '../../utils/crypto';
 import { notFound } from '../../utils/errors';
-import { toAdminVendor, toLocation, toService, toServiceBoy } from '../../utils/http';
+import { toAdminVendor, toLocation, toService, toServiceBoy, toServiceRequest } from '../../utils/http';
 import { sendEmail } from '../../utils/mailer';
 import { changePassword } from '../auth/service';
 import { vendorGuard } from './guard';
@@ -29,6 +29,7 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
     schema: { ...base, summary: 'Update my vendor profile', body: ProfileBody, response: { 200: VendorDto, ...errors(400, 401, 403) } },
   }, async (req) => {
     const b = req.body;
+    if (b.operatingHours !== undefined) await scalar('fn_vendor_set_operating_hours', [req.vendorId, b.operatingHours]);
     return toAdminVendor(await one('fn_vendor_update_profile', [
       req.vendorId, b.businessName ?? null, b.ownerName ?? null, b.phone ?? null, b.description ?? null,
       b.yearsInBusiness == null ? null : Number(b.yearsInBusiness),
@@ -84,7 +85,7 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
   // ---- Service requests ("Add New Service" -> admin approval) ----
   app.get('/vendor/service-requests', {
     schema: { ...base, summary: 'My service requests (My Service Requests screen)', querystring: ServiceRequestsQuery, response: { 200: z.array(ServiceRequestDto), ...errors(400, 401, 403) } },
-  }, async (req) => rows('fn_vendor_service_requests', [req.vendorId, req.query.status ?? null]));
+  }, async (req) => (await rows('fn_vendor_service_requests', [req.vendorId, req.query.status ?? null])).map(toServiceRequest));
 
   app.post('/vendor/service-requests', {
     schema: {
@@ -96,8 +97,8 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
     },
   }, async (req, reply) => {
     const b = req.body;
-    const created = await one('fn_service_request_create', [req.vendorId, b.categoryId, b.serviceName, b.description, b.price, b.duration, b.areaIds]);
-    return reply.code(201).send(created);
+    const created = await one('fn_service_request_create', [req.vendorId, b.categoryId, b.serviceName, b.description, b.price, b.duration, b.areaIds ?? b.locationIds]);
+    return reply.code(201).send(toServiceRequest(created));
   });
 
   app.get('/vendor/service-requests/:id', {
@@ -105,12 +106,12 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
   }, async (req) => {
     const r = await one('fn_service_request_get', [req.params.id, req.vendorId]);
     if (!r) throw notFound('Service request not found');
-    return r;
+    return toServiceRequest(r);
   });
 
   app.post('/vendor/service-requests/:id/resubmit', {
     schema: { ...base, summary: 'Resubmit a rejected request', params: IdParams, response: { 200: ServiceRequestDto, ...errors(400, 401, 404, 409) } },
-  }, async (req) => one('fn_service_request_resubmit', [req.vendorId, req.params.id]));
+  }, async (req) => toServiceRequest(await one('fn_service_request_resubmit', [req.vendorId, req.params.id])));
 
   // ---- Service boys (team) ----
   app.get('/vendor/service-boys', {

@@ -30,6 +30,12 @@ export const QuoteDto = z.object({
 
 export const VendorOfferDto = VendorPublicDto.extend({
   quote: QuoteDto.describe("This vendor's own price for the chosen options (its overrides applied)"),
+  name: z.string().describe('= businessName'),
+  price: z.number().describe('= quote.servicePrice (before fee and tax; the screen adds the fee and tax itself)'),
+  discount: z.number().nullable().describe('Always null: there are no promotions yet'),
+  badge: z.string().nullable().describe('Top Rated (best rating with reviews) or Budget Friendly (cheapest of several)'),
+  estimatedArrival: z.string().nullable().describe('Always null for now: arrival times need vendor locations; the screen shows its default'),
+  isAvailable: z.boolean(),
 });
 
 export const QuoteResponse = z.object({
@@ -82,6 +88,7 @@ export const BookingDto = z.object({
   code: z.string(),
   serviceName: z.string(),
   category: z.string().nullable(),
+  categoryName: z.string().nullable().describe('= category (admin / web screens)'),
   serviceDetails: z.string().nullable(),
   customerId: uuid, customerName: z.string(), customerPhone: z.string().nullable(), customerEmail: z.string(),
   vendorId: uuid, vendorName: z.string(),
@@ -92,15 +99,18 @@ export const BookingDto = z.object({
   scheduledTime: z.string().describe('h:mm AM/PM in the platform time zone'),
   address: z.string().nullable(),
   addressDetails: z.record(z.string(), z.unknown()),
+  city: z.string().nullable().describe('= addressDetails.city'),
   coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
   instructions: z.string().optional(),
+  notes: z.string().optional().describe('= instructions'),
   selections: z.record(z.string(), z.unknown()),
-  amount: z.number().describe('Total in USD'), totalAmount: z.number(),
+  amount: z.number().describe('Total in USD'), totalAmount: z.number(), finalAmount: z.number().describe('= totalAmount'),
   priceBreakdown: z.object({ servicePrice: z.number(), platformFee: z.number(), tax: z.number(), total: z.number() }),
   paymentStatus: z.enum(['pending', 'paid', 'refunded']),
   cancelReason: z.string().optional(),
   cancelledBy: z.string().optional(),
   createdAt: iso,
+  confirmedAt: iso.optional(), assignedAt: iso.optional(), startedAt: iso.optional(), completedAt: iso.optional(), cancelledAt: iso.optional(),
 });
 
 export const BookingCountsDto = z.object({
@@ -111,15 +121,17 @@ export const BookingCountsDto = z.object({
 export const AssignableBoyDto = z.object({
   id: uuid, name: z.string(), phone: z.string().nullable(), avatar: z.string().nullable(),
   isOnline: z.boolean(), rating: z.number(), availability: z.enum(['available', 'busy']),
+  isBusy: z.boolean().describe('= availability is busy'),
 });
 
 export const JobStatus = z.enum(['assigned', 'accepted', 'on_way', 'arrived', 'in_progress', 'completed', 'cancelled']);
 export const JobDto = z.object({
-  id: uuid, bookingId: z.string(), serviceName: z.string(), serviceDescription: z.string().nullable(),
-  customerName: z.string(), customerPhone: z.string().nullable(), address: z.string().nullable(), serviceAddress: z.string().nullable(),
+  id: uuid, bookingId: z.string(), serviceName: z.string(), category: z.string().nullable(), serviceDescription: z.string().nullable(),
+  customerName: z.string(), customerPhone: z.string().nullable(), address: z.string().nullable(), city: z.string().nullable(), serviceAddress: z.string().nullable(),
   coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
   scheduledAt: iso, scheduledDate: z.string(), scheduledTime: z.string(), instructions: z.string().optional(),
   status: JobStatus.describe('assigned = "New"; accepted after the service boy accepts'),
   amount: z.number(), distanceKm: z.number().nullable(), distance: z.string().nullable().describe('e.g. "2.5 km"; needs a recent location update'),
+  acceptedAt: iso.optional(), startedAt: iso.optional(), completedAt: iso.optional(),
   createdAt: iso,
 });

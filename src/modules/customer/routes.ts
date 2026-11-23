@@ -45,6 +45,7 @@ const QuoteRequestBody = z.object({
   restrooms: z.number().int().min(0).max(1000).optional(),
   specialRequirements: z.string().trim().max(1000).optional().describe('Kitchen facilities, server rooms, medical areas, ...'),
   contactMethod: z.enum(['phone', 'email']).default('phone').describe('Preferred contact method'),
+  category: z.enum(['office', 'home']).default('office').describe('office = enterprise office; home = over 10,000 sq. ft.'),
 });
 export const QuoteRequestDto = z.object({
   id: uuid, customerName: z.string(), customerEmail: z.string(), customerPhone: nstr, categoryName: nstr,
@@ -145,7 +146,7 @@ export const customerRoutes: AppPlugin = async (app) => {
     },
   }, async (req, reply) => {
     const b = req.body;
-    const row = await one('fn_quote_request_create', [req.auth!.id, b.approxSquareFootage ?? null, b.floors ?? null, b.restrooms ?? null, b.specialRequirements ?? null, b.contactMethod]);
+    const row = await one('fn_quote_request_create', [req.auth!.id, b.approxSquareFootage ?? null, b.floors ?? null, b.restrooms ?? null, b.specialRequirements ?? null, b.contactMethod, b.category]);
     return reply.code(201).send(row);
   });
 

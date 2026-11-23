@@ -6,6 +6,7 @@
 | [DESIGN.md](./DESIGN.md) | API conventions and error codes, roles, authentication and token design, data model, domain rules (vendor, service request, booking, pricing), database-function conventions, configuration | Developers, API consumers (mobile team) |
 | [WORKFLOWS.md](./WORKFLOWS.md) | Step-by-step sequence diagrams of every main flow, status mapping between roles, admin operations, developer and release workflow | Everyone |
 | [UI_REQUIREMENTS.md](./UI_REQUIREMENTS.md) | Every mobile screen's needs and whether the backend covers them (done / partial / pending / needs a decision) | Product owner, developers |
+| [APP_API_BACKLOG.md](./APP_API_BACKLOG.md) | What the latest `vega` app still needs from the backend (done / pending, by phase) and the app-side fixes | Product owner, developers |
 | [UI_API_GUIDE.md](./UI_API_GUIDE.md) | **Screen-by-screen integration guide**: each screen's endpoints, parameters, real response examples, how the data fills the UI, state management, error handling, `api.ts` helper gaps | Frontend developers |
 | [generated/api-types.ts](./generated/api-types.ts) | **Generated** TypeScript types of every request and response | Frontend developers |
 | [generated/endpoints.md](./generated/endpoints.md) | **Generated** list of all endpoints | Developers |
