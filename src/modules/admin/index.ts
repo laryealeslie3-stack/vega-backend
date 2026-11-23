@@ -1,0 +1,22 @@
+import { authenticate, authorize } from '../../plugins/auth';
+import type { AppPlugin } from '../../types/app';
+import { adminBookingRoutes } from './bookings.routes';
+import { adminCatalogRoutes } from './catalog.routes';
+import { adminPeopleRoutes } from './people.routes';
+import { adminPricingRoutes } from './pricing.routes';
+import { adminQuoteRequestRoutes } from './quote-requests.routes';
+import { adminServiceRequestRoutes } from './service-requests.routes';
+import { adminVendorRoutes } from './vendors.routes';
+
+/** Everything under /admin requires an authenticated user with role `admin`. */
+export const adminRoutes: AppPlugin = async (app) => {
+  app.addHook('preValidation', authenticate);
+  app.addHook('preValidation', authorize('admin'));
+  await app.register(adminVendorRoutes);
+  await app.register(adminCatalogRoutes);
+  await app.register(adminServiceRequestRoutes);
+  await app.register(adminBookingRoutes);
+  await app.register(adminQuoteRequestRoutes);
+  await app.register(adminPricingRoutes);
+  await app.register(adminPeopleRoutes);
+};

@@ -1,0 +1,143 @@
+// Response shapes (used for Swagger documentation; they mirror the app's Redux types and screens).
+import { z } from 'zod';
+import { uuid } from './common';
+
+const iso = z.string().describe('ISO 8601 timestamp');
+const nstr = z.string().nullable();
+
+export const Role = z.enum(['user', 'vendor', 'serviceBoy', 'admin']);
+
+export const UserDto = z.object({
+  id: uuid,
+  email: z.string(),
+  name: z.string(),
+  phone: z.string(),
+  role: Role,
+  avatar: z.string().optional(),
+  mustChangePassword: z.boolean(),
+});
+
+export const SessionDto = z.object({
+  user: UserDto,
+  token: z.string().describe('JWT access token (short lived, send as Authorization: Bearer ...)'),
+  refreshToken: z.string().describe('Opaque rotating refresh token; exchange at POST /auth/refresh'),
+});
+
+export const CategoryDto = z.object({
+  id: uuid, name: z.string(), description: nstr, icon: nstr, color: nstr,
+  sortOrder: z.number(), isActive: z.boolean(), servicesCount: z.number(), createdAt: iso,
+});
+
+export const AreaDto = z.object({
+  id: uuid, name: z.string(), city: z.string(), state: z.string(), pincode: nstr,
+  zipCode: nstr.describe('Same as pincode (the vendor sign-up screen calls it zipCode)'),
+  coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
+  radius: z.number().nullable(), isActive: z.boolean(), vendorsCount: z.number(), createdAt: iso,
+});
+
+export const LocationDto = z.object({
+  id: uuid.describe('Area ID'), vendorId: uuid, name: z.string(), city: z.string(), state: z.string(), pincode: nstr,
+  address: z.string(), coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
+  serviceRadius: z.number().nullable(), operatingHours: z.array(z.unknown()), isActive: z.boolean(), createdAt: iso,
+});
+
+export const ServiceStatus = z.enum(['pending', 'approved', 'rejected', 'inactive']);
+export const ServiceDto = z.object({
+  id: uuid, vendorId: uuid, vendorName: z.string(), vendorLogo: nstr, vendorRating: z.number(),
+  categoryId: uuid, categoryName: z.string(), category: z.string().optional().describe('= categoryName (vendor Services screen)'),
+  name: z.string(), description: nstr,
+  price: z.number().describe('USD'), duration: z.number().describe('minutes'), images: z.array(z.string()),
+  status: ServiceStatus, isActive: z.boolean(), rejectionReason: nstr,
+  totalBookings: z.number(), bookingsCount: z.number().optional().describe('= totalBookings'),
+  rating: z.number(), totalReviews: z.number(),
+  areaIds: z.array(uuid), createdAt: iso,
+});
+
+// ---- Vendors ----
+const CategoryRef = z.object({ id: uuid, name: z.string(), icon: nstr });
+const AreaRef = z.object({ id: uuid, name: z.string(), city: z.string(), state: z.string(), pincode: nstr, zipCode: nstr });
+
+export const VendorDto = z.object({
+  id: uuid,
+  name: z.string().describe('Owner name (the admin Vendors list calls it name)'),
+  ownerName: z.string(),
+  businessName: z.string(),
+  email: z.string(),
+  phone: nstr,
+  description: nstr,
+  yearsInBusiness: z.number().nullable(),
+  licenseNumber: nstr,
+  status: z.enum(['active', 'pending', 'rejected', 'suspended']).describe('UI status: approved is shown as "active", under_review as "pending"'),
+  approvalStatus: z.enum(['pending', 'under_review', 'approved', 'rejected', 'suspended']).describe('Raw status'),
+  rejectionReason: nstr,
+  categories: z.array(CategoryRef),
+  serviceAreas: z.array(AreaRef),
+  services: z.number().describe('Number of services'),
+  totalServiceBoys: z.number(), totalBookings: z.number(), totalRevenue: z.number(),
+  rating: z.number(), totalReviews: z.number(),
+  reviewedAt: nstr, createdAt: iso,
+});
+export const VendorDetailDto = VendorDto;
+
+/** admin vendor-request screens (VendorListingRequest) */
+export const VendorRequestDto = z.object({
+  id: uuid,
+  contactInfo: z.object({ ownerName: z.string(), email: z.string(), phone: nstr }),
+  businessInfo: z.object({
+    businessName: z.string(), description: nstr, yearsInBusiness: z.number().nullable(),
+    registrationNumber: z.string().optional().describe('The licence / registration number, if the vendor entered one'),
+  }),
+  categories: z.array(CategoryRef),
+  serviceableAreas: z.array(AreaRef),
+  requestedServices: z.array(z.unknown()).describe('Always empty: the sign-up form does not collect services'),
+  status: z.enum(['pending', 'under_review', 'approved', 'rejected', 'suspended']),
+  submittedAt: iso, reviewedAt: z.string().optional(), reviewedBy: z.string().optional(),
+  rejectionReason: z.string().optional(), vendorId: uuid.optional(),
+});
+
+export const VendorAppliedDto = z.object({
+  message: z.string(),
+  vendorId: uuid,
+  status: z.literal('pending'),
+});
+export const AdminVendorCreatedDto = z.object({
+  vendor: VendorDto,
+  credentials: z.object({
+    email: z.string(),
+    temporaryPassword: z.string().describe('Shown once to the admin; the vendor must change it on first login'),
+  }),
+});
+
+export const VendorPublicDto = z.object({
+  id: uuid, businessName: z.string(), logo: nstr, rating: z.number(), totalReviews: z.number(),
+  totalBookings: z.number(), servicesCount: z.number(), isVerified: z.boolean(), joinedAt: iso,
+});
+
+// ---- Service requests (vendor "Add New Service" -> admin approval) ----
+export const ServiceRequestDto = z.object({
+  id: uuid, vendorId: uuid, vendorName: z.string(),
+  categoryId: uuid, categoryName: z.string(), serviceName: z.string(), description: nstr,
+  price: z.number().describe('USD'), duration: z.number().describe('minutes'),
+  serviceableAreaIds: z.array(uuid),
+  serviceableAreas: z.array(z.object({ id: uuid, name: z.string(), city: z.string(), state: z.string() })),
+  status: z.enum(['pending', 'approved', 'rejected']),
+  submittedAt: iso, reviewedAt: nstr, reviewedBy: nstr, rejectionReason: nstr, notes: nstr,
+  serviceId: uuid.nullable().describe('The live service created on approval'),
+});
+
+export const ServiceBoyDto = z.object({
+  id: uuid, userId: uuid, vendorId: uuid, vendorName: z.string(), name: z.string(), email: z.string(), phone: nstr,
+  avatar: nstr, status: z.enum(['active', 'inactive', 'suspended']), isOnline: z.boolean(), rating: z.number(),
+  totalReviews: z.number(), completedJobs: z.number(), assignedJobs: z.number(),
+  completedOrders: z.number().optional().describe('= completedJobs (admin screen)'),
+  assignedOrders: z.number().optional().describe('= assignedJobs (admin screen)'),
+  createdAt: iso, joinedAt: iso,
+});
+export const ServiceBoyCreatedDto = ServiceBoyDto.extend({
+  temporaryPassword: z.string().optional().describe('Only returned outside production'),
+});
+
+export const AdminUserDto = z.object({
+  id: uuid, name: z.string(), email: z.string(), phone: nstr, avatar: nstr,
+  status: z.enum(['active', 'inactive', 'suspended']), totalBookings: z.number(), joinedAt: iso,
+});

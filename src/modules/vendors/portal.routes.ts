@@ -1,0 +1,165 @@
+import { z } from 'zod';
+import { env } from '../../config/env';
+import { one, rows, scalar } from '../../db/pg';
+import { bearer, errors, IdParams, MessageBody, offsetOf, PagingQuery } from '../../schemas/common';
+import { LocationDto, ServiceBoyCreatedDto, ServiceBoyDto, ServiceDto, ServiceRequestDto, VendorDto } from '../../schemas/entities';
+import type { AppPlugin } from '../../types/app';
+import { hashPassword, randomToken } from '../../utils/crypto';
+import { notFound } from '../../utils/errors';
+import { toAdminVendor, toLocation, toService, toServiceBoy } from '../../utils/http';
+import { sendEmail } from '../../utils/mailer';
+import { changePassword } from '../auth/service';
+import { vendorGuard } from './guard';
+import {
+  BoyCreateBody, BoysQuery, BoyUpdateBody, LocationAddBody, LocationUpdateBody, ProfileBody, ServiceRequestBody,
+  ServiceRequestsQuery, VendorChangePasswordBody,
+} from './schemas';
+
+/** Vendor portal (role = vendor). Only approved vendors can log in. */
+export const vendorPortalRoutes: AppPlugin = async (app) => {
+  for (const hook of vendorGuard) app.addHook('preValidation', hook);
+  const base = { tags: ['Vendor'], security: bearer };
+
+  // ---- Profile ----
+  app.get('/vendor/profile', {
+    schema: { ...base, summary: 'My vendor profile', response: { 200: VendorDto, ...errors(401, 403) } },
+  }, async (req) => toAdminVendor(await one('fn_vendor_get_by_id', [req.vendorId])));
+
+  app.put('/vendor/profile', {
+    schema: { ...base, summary: 'Update my vendor profile', body: ProfileBody, response: { 200: VendorDto, ...errors(400, 401, 403) } },
+  }, async (req) => {
+    const b = req.body;
+    return toAdminVendor(await one('fn_vendor_update_profile', [
+      req.vendorId, b.businessName ?? null, b.ownerName ?? null, b.phone ?? null, b.description ?? null,
+      b.yearsInBusiness == null ? null : Number(b.yearsInBusiness),
+    ]));
+  });
+
+  app.post('/vendor/change-password', {
+    schema: { ...base, summary: 'Change password (signs out all sessions)', body: VendorChangePasswordBody, response: { 200: MessageBody, ...errors(400, 401) } },
+  }, async (req) => {
+    await changePassword(req.auth!.id, req.body.currentPassword, req.body.newPassword);
+    return { message: 'Password updated. Please log in again.' };
+  });
+
+  // ---- Locations (areas the vendor serves) ----
+  app.get('/vendor/locations', {
+    schema: { ...base, summary: 'List my service locations', response: { 200: z.array(LocationDto), ...errors(401, 403) } },
+  }, async (req) => (await rows('fn_vendor_locations', [req.vendorId])).map(toLocation));
+
+  app.post('/vendor/locations', {
+    schema: { ...base, summary: 'Add a service location', body: LocationAddBody, response: { 201: LocationDto, ...errors(400, 401, 403) } },
+  }, async (req, reply) => {
+    const b = req.body;
+    const loc = await one('fn_vendor_location_add', [
+      req.vendorId, b.name, b.city, b.state, b.pincode ?? null, b.coordinates?.lat ?? null, b.coordinates?.lng ?? null, b.radius ?? null,
+    ]);
+    return reply.code(201).send(toLocation(loc));
+  });
+
+  app.put('/vendor/locations/:id', {
+    schema: { ...base, summary: 'Update a location radius', params: IdParams, body: LocationUpdateBody, response: { 200: LocationDto, ...errors(400, 401, 404) } },
+  }, async (req) => toLocation(await one('fn_vendor_location_update', [req.vendorId, req.params.id, req.body.serviceRadius ?? null])));
+
+  app.patch('/vendor/locations/:id/toggle', {
+    schema: { ...base, summary: 'Activate / deactivate a location', params: IdParams, response: { 200: LocationDto, ...errors(400, 401, 404) } },
+  }, async (req) => toLocation(await one('fn_vendor_location_toggle', [req.vendorId, req.params.id])));
+
+  app.delete('/vendor/locations/:id', {
+    schema: { ...base, summary: 'Remove a location', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 404) } },
+  }, async (req) => {
+    await scalar('fn_vendor_location_delete', [req.vendorId, req.params.id]);
+    return { message: 'Location removed' };
+  });
+
+  // ---- Services (the vendor "Services" screen: list + on/off switch) ----
+  app.get('/vendor/services', {
+    schema: { ...base, summary: 'List my live services', response: { 200: z.array(ServiceDto), ...errors(401, 403) } },
+  }, async (req) => (await rows('fn_vendor_services', [req.vendorId])).map(toService));
+
+  app.patch('/vendor/services/:id/toggle', {
+    schema: { ...base, summary: 'Switch a service on / off', params: IdParams, response: { 200: ServiceDto, ...errors(400, 401, 404, 409) } },
+  }, async (req) => toService(await one('fn_vendor_service_toggle', [req.vendorId, req.params.id])));
+
+  // ---- Service requests ("Add New Service" -> admin approval) ----
+  app.get('/vendor/service-requests', {
+    schema: { ...base, summary: 'My service requests (My Service Requests screen)', querystring: ServiceRequestsQuery, response: { 200: z.array(ServiceRequestDto), ...errors(400, 401, 403) } },
+  }, async (req) => rows('fn_vendor_service_requests', [req.vendorId, req.query.status ?? null]));
+
+  app.post('/vendor/service-requests', {
+    schema: {
+      ...base,
+      summary: 'Submit a new service for admin approval (Add New Service screen)',
+      description: 'Once an admin approves it, the service goes live in the selected areas.',
+      body: ServiceRequestBody,
+      response: { 201: ServiceRequestDto, ...errors(400, 401, 403) },
+    },
+  }, async (req, reply) => {
+    const b = req.body;
+    const created = await one('fn_service_request_create', [req.vendorId, b.categoryId, b.serviceName, b.description, b.price, b.duration, b.areaIds]);
+    return reply.code(201).send(created);
+  });
+
+  app.get('/vendor/service-requests/:id', {
+    schema: { ...base, summary: 'Service request details', params: IdParams, response: { 200: ServiceRequestDto, ...errors(400, 401, 404) } },
+  }, async (req) => {
+    const r = await one('fn_service_request_get', [req.params.id, req.vendorId]);
+    if (!r) throw notFound('Service request not found');
+    return r;
+  });
+
+  app.post('/vendor/service-requests/:id/resubmit', {
+    schema: { ...base, summary: 'Resubmit a rejected request', params: IdParams, response: { 200: ServiceRequestDto, ...errors(400, 401, 404, 409) } },
+  }, async (req) => one('fn_service_request_resubmit', [req.vendorId, req.params.id]));
+
+  // ---- Service boys (team) ----
+  app.get('/vendor/service-boys', {
+    schema: { ...base, summary: 'List my service boys', querystring: PagingQuery.merge(BoysQuery), response: { 200: z.array(ServiceBoyDto), ...errors(400, 401) } },
+  }, async (req) => {
+    const q = req.query;
+    return (await rows('fn_service_boys', [req.vendorId, q.status ?? null, q.q ?? null, q.limit, offsetOf(q)])).map(toServiceBoy);
+  });
+
+  app.post('/vendor/service-boys', {
+    schema: {
+      ...base,
+      summary: 'Create a service boy',
+      description: 'Creates a `serviceBoy` login with a temporary password (emailed; they must change it on first login).',
+      body: BoyCreateBody,
+      response: { 201: ServiceBoyCreatedDto, ...errors(400, 401, 403, 409) },
+    },
+  }, async (req, reply) => {
+    const b = req.body;
+    const temporaryPassword = randomToken(9);
+    const boy = toServiceBoy(await one('fn_service_boy_create', [req.vendorId, b.email, await hashPassword(temporaryPassword), b.name, b.phone]));
+    await sendEmail(
+      b.email,
+      'Your Vega service-boy account',
+      `Hi ${b.name},\n\nYour account was created.\nEmail: ${b.email}\nTemporary password: ${temporaryPassword}\n\nYou will be asked to change it on first login.\nApp: ${env.APP_URL}`,
+    );
+    // The temporary password is only echoed back outside production (dev/testing convenience)
+    return reply.code(201).send(env.NODE_ENV === 'production' ? boy : { ...boy, temporaryPassword });
+  });
+
+  app.get('/vendor/service-boys/:id', {
+    schema: { ...base, summary: 'Service boy details', params: IdParams, response: { 200: ServiceBoyDto, ...errors(400, 401, 404) } },
+  }, async (req) => {
+    const boy = await one('fn_service_boy_get', [req.params.id, req.vendorId]);
+    if (!boy) throw notFound('Service boy not found');
+    return toServiceBoy(boy);
+  });
+
+  app.put('/vendor/service-boys/:id', {
+    schema: { ...base, summary: 'Update a service boy (or deactivate)', params: IdParams, body: BoyUpdateBody, response: { 200: ServiceBoyDto, ...errors(400, 401, 404) } },
+  }, async (req) => {
+    const b = req.body;
+    return toServiceBoy(await one('fn_service_boy_update', [req.vendorId, req.params.id, b.name ?? null, b.phone ?? null, b.status ?? null]));
+  });
+
+  app.delete('/vendor/service-boys/:id', {
+    schema: { ...base, summary: 'Delete a service boy (only if no job history)', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 404, 409) } },
+  }, async (req) => {
+    await scalar('fn_service_boy_delete', [req.vendorId, req.params.id]);
+    return { message: 'Service boy deleted' };
+  });
+};

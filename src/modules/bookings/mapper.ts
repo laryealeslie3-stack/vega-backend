@@ -1,0 +1,95 @@
+import { rows } from '../../db/pg';
+
+type Row = Record<string, any>;
+
+export interface Settings {
+  platformFee: number;
+  taxRate: number;
+  timezone: string;
+}
+
+export async function getSettings(): Promise<Settings> {
+  const list = await rows<{ key: string; value: unknown }>('fn_platform_settings');
+  const m = Object.fromEntries(list.map((r) => [r.key, r.value]));
+  return { platformFee: Number(m.platform_fee ?? 5), taxRate: Number(m.tax_rate ?? 0.08), timezone: String(m.timezone ?? 'UTC') };
+}
+
+const dateOf = (iso: Date | string, tz: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+const timeOf = (iso: Date | string, tz: string) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(iso));
+
+// the screens say "pending" for unpaid
+const PAYMENT: Record<string, string> = { unpaid: 'pending', paid: 'paid', refunded: 'refunded', partially_refunded: 'refunded', failed: 'pending' };
+
+/** Booking as the customer, vendor and admin screens use it. */
+export function toBooking(row: Row, tz: string) {
+  return {
+    id: row.id,
+    bookingId: row.code,
+    code: row.code,
+    serviceName: row.serviceName,
+    category: row.categoryName,
+    serviceDetails: row.serviceDetails,
+    customerId: row.userId,
+    customerName: row.customerName,
+    customerPhone: row.customerPhone,
+    customerEmail: row.customerEmail,
+    vendorId: row.vendorId,
+    vendorName: row.vendorName,
+    serviceBoyId: row.serviceBoyId ?? undefined,
+    serviceBoyName: row.serviceBoyName ?? undefined,
+    serviceBoyPhone: row.serviceBoyPhone ?? undefined,
+    status: row.status,
+    scheduledAt: row.scheduledAt,
+    scheduledDate: dateOf(row.scheduledAt, tz),
+    scheduledTime: timeOf(row.scheduledAt, tz),
+    address: row.addressLine,
+    addressDetails: row.address,
+    coordinates: row.latitude != null && row.longitude != null ? { lat: Number(row.latitude), lng: Number(row.longitude) } : undefined,
+    instructions: row.instructions ?? undefined,
+    selections: row.selections,
+    amount: row.total,
+    totalAmount: row.total,
+    priceBreakdown: { servicePrice: row.subtotal, platformFee: row.platformFee, tax: row.tax, total: row.total },
+    paymentStatus: PAYMENT[row.paymentStatus] ?? 'pending',
+    cancelReason: row.cancelReason ?? undefined,
+    cancelledBy: row.cancelledByRole ?? undefined,
+    createdAt: row.createdAt,
+  };
+}
+
+const km = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lon2 - lon1) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+};
+
+/** Booking as the service-boy Jobs screen uses it (status = job status: assigned | accepted | on_way | ...). */
+export function toJob(row: Row, tz: string) {
+  const b = toBooking(row, tz);
+  let distanceKm: number | null = null;
+  if (row.serviceBoyLatitude != null && row.serviceBoyLongitude != null && row.latitude != null && row.longitude != null) {
+    distanceKm = Math.round(km(Number(row.serviceBoyLatitude), Number(row.serviceBoyLongitude), Number(row.latitude), Number(row.longitude)) * 10) / 10;
+  }
+  return {
+    id: b.id,
+    bookingId: b.code,
+    serviceName: b.serviceName,
+    serviceDescription: b.serviceDetails,
+    customerName: b.customerName,
+    customerPhone: b.customerPhone,
+    address: b.address,
+    serviceAddress: b.address,
+    coordinates: b.coordinates,
+    scheduledAt: b.scheduledAt,
+    scheduledDate: b.scheduledDate,
+    scheduledTime: b.scheduledTime,
+    instructions: b.instructions,
+    status: row.jobStatus,
+    amount: b.amount,
+    distanceKm,
+    distance: distanceKm == null ? null : `${distanceKm} km`,
+    createdAt: b.createdAt,
+  };
+}
