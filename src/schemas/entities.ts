@@ -75,7 +75,10 @@ export const VendorDto = z.object({
   services: z.number().describe('Number of services'),
   totalServiceBoys: z.number(), totalBookings: z.number(), totalRevenue: z.number(),
   rating: z.number(), totalReviews: z.number(),
-  reviewedAt: nstr, createdAt: iso,
+  reviewedAt: nstr,
+  commissionRate: z.number().nullable().describe('Percent set at approval; null = platform default'),
+  adminNotes: nstr,
+  createdAt: iso,
 });
 export const VendorDetailDto = VendorDto;
 

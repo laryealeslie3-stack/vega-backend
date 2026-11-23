@@ -29,7 +29,7 @@ Generated, always-current references: [endpoint catalogue](./generated/endpoints
 | 400 | `VALIDATION_ERROR` | Body/query/params failed validation; `errors` lists messages per field |
 | 400 | `BAD_REQUEST`, `INVALID_OPTION`, `QUOTE_REQUIRED` | Rule or option problem (e.g. an unknown price option, an option that needs a custom quote) |
 | 401 | `UNAUTHORIZED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`, `INVALID_GOOGLE_TOKEN` | Not signed in or wrong credentials |
-| 403 | `FORBIDDEN`, `ROLE_MISMATCH`, `ACCOUNT_DISABLED`, `VENDOR_PENDING`, `VENDOR_REJECTED` | Signed in but not allowed |
+| 403 | `FORBIDDEN`, `ROLE_MISMATCH`, `ACCOUNT_DISABLED`, `VENDOR_PENDING`, `VENDOR_REJECTED`, `VENDOR_SUSPENDED` | Signed in but not allowed |
 | 404 | `NOT_FOUND` | No such record (also used when the record belongs to someone else) |
 | 409 | `CONFLICT`, `EMAIL_TAKEN`, `OPTION_UNAVAILABLE` | State conflict (e.g. slot full, wrong status for the action, duplicate) |
 | 429 | `RATE_LIMITED` | Too many requests |

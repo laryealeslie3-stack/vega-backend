@@ -1,7 +1,7 @@
 # Database reference
 
 > Generated from a PostgreSQL with every migration applied (schema `vega`), by `npm run docs:gen` — do not edit by hand.
-> 42 tables · 13 views · 102 `fn_*` functions · migrations: 001_schema, 002_auth_functions, 003_vendor_catalog, 004_ui_alignment, 005_service_boy_basics, 006_bookings_core, 007_dashboards_store, 008_customer_extras, 009_pricing_text_and_vendor_overrides.
+> 42 tables · 13 views · 103 `fn_*` functions · migrations: 001_schema, 002_auth_functions, 003_vendor_catalog, 004_ui_alignment, 005_service_boy_basics, 006_bookings_core, 007_dashboards_store, 008_customer_extras, 009_pricing_text_and_vendor_overrides, 010_vendor_approval_and_area_delete.
 
 Legend: **in use** = read or written by the current API; **reserved** = created up front for a later module (payments, chat, reviews, ...), no endpoint touches it yet.
 
@@ -147,7 +147,7 @@ erDiagram
 
 | Table | Status | Columns |
 |---|---|---|
-| `vendors` | in use | 25 |
+| `vendors` | in use | 26 |
 | `vendor_documents` | reserved | 5 |
 | `vendor_categories` | in use | 2 |
 | `vendor_areas` | in use | 5 |
@@ -453,6 +453,7 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_admin_users` | `p_search text, p_status text, p_limit integer, p_offset integer` | `SETOF vega.v_users_admin` |
 | `fn_admin_vendor_create` | `p_admin_id uuid, p_email text, p_password_hash text, p_owner_name text, p_phone text, p_business_name text, p_description text, p_categor...` | `TABLE(user_id uuid, vendor_id uuid)` |
 | `fn_area_create` | `p_name text, p_city text, p_state text, p_pincode text, p_latitude numeric, p_longitude numeric, p_radius numeric` | `SETOF vega.v_areas` |
+| `fn_area_delete` | `p_id uuid, p_admin_id uuid` | `void` |
 | `fn_area_for_point` | `p_latitude numeric, p_longitude numeric` | `TABLE(area_id uuid, area_name text, city text, state text, distance_km numeric)` |
 | `fn_area_toggle` | `p_id uuid` | `SETOF vega.v_areas` |
 | `fn_area_update` | `p_id uuid, p_name text, p_city text, p_state text, p_pincode text, p_latitude numeric, p_longitude numeric, p_radius numeric` | `SETOF vega.v_areas` |
@@ -530,7 +531,7 @@ All data access goes through these functions (see DESIGN.md for the conventions)
 | `fn_vendor_pricing_reset` | `p_vendor_id uuid, p_slug text, p_rule_key text` | `void` |
 | `fn_vendor_pricing_set` | `p_vendor_id uuid, p_slug text, p_rule_key text, p_value numeric, p_description text, p_included text[], p_duration_label text, p_examples...` | `void` |
 | `fn_vendor_recent_bookings` | `p_vendor_id uuid, p_limit integer` | `SETOF vega.v_bookings` |
-| `fn_vendor_review` | `p_vendor_id uuid, p_admin_id uuid, p_action text, p_reason text` | `SETOF vega.v_vendors_admin` |
+| `fn_vendor_review` | `p_vendor_id uuid, p_admin_id uuid, p_action text, p_reason text, p_commission_rate numeric, p_notes text` | `SETOF vega.v_vendors_admin` |
 | `fn_vendor_service_requests` | `p_vendor_id uuid, p_status text` | `SETOF vega.v_service_requests` |
 | `fn_vendor_service_toggle` | `p_vendor_id uuid, p_service_id uuid` | `SETOF vega.v_services_full` |
 | `fn_vendor_services` | `p_vendor_id uuid` | `SETOF vega.v_services_full` |

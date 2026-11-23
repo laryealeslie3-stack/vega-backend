@@ -59,6 +59,19 @@ export const adminCatalogRoutes: AppPlugin = async (app) => {
     schema: { ...base, summary: 'Activate / deactivate a service area', params: IdParams, response: { 200: AreaDto, ...errors(400, 401, 403, 404) } },
   }, async (req) => toArea(await one('fn_area_toggle', [req.params.id])));
 
+  app.delete('/admin/areas/:id', {
+    schema: {
+      ...base,
+      summary: 'Delete a service area (only if nothing uses it)',
+      description: 'Returns 409 when vendors or services still use the area; deactivate it with `PATCH /admin/areas/{id}/toggle` instead.',
+      params: IdParams,
+      response: { 200: MessageBody, ...errors(400, 401, 403, 404, 409) },
+    },
+  }, async (req) => {
+    await scalar('fn_area_delete', [req.params.id, req.auth!.id]);
+    return { message: 'Area deleted' };
+  });
+
   // ---- Live services (read-only; new services come from approved service requests) ----
   app.get('/admin/services', {
     schema: { ...base, summary: 'List live services', querystring: PagingQuery.merge(AdminServicesQuery), response: { 200: z.array(ServiceDto), ...errors(400, 401, 403) } },

@@ -166,8 +166,12 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal(login.json().code, 'VENDOR_REJECTED');
     assert.match(login.json().message, /Incomplete documentation/);
 
-    const ok = await call('PATCH', `/admin/vendor-requests/${vendorId}/approve`, {}, adminToken);
+    assert.equal((await call('PATCH', `/admin/vendor-requests/${vendorId}/approve`, { commissionRate: 150 }, adminToken)).statusCode, 400);
+    const ok = await call('PATCH', `/admin/vendor-requests/${vendorId}/approve`, { commissionRate: 10, notes: 'Verified business license' }, adminToken);
     assert.equal(ok.statusCode, 200, ok.body);
+    const detail = (await call('GET', `/admin/vendors/${vendorId}`, undefined, adminToken)).json();
+    assert.equal(detail.commissionRate, 10);
+    assert.equal(detail.adminNotes, 'Verified business license');
     assert.equal(ok.json().vendorId, vendorId);
     assert.equal((await call('PATCH', `/admin/vendors/${vendorId}/approve`, {}, adminToken)).statusCode, 409);
     const session = await call('POST', '/auth/login', { email: vendorEmail, password, role: 'vendor' });
@@ -282,7 +286,10 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
 
   it('suspend hides the vendor everywhere; reactivate restores', async () => {
     assert.equal((await call('PATCH', `/admin/vendors/${vendorId}/suspend`, { reason: 'Policy' }, adminToken)).json().status, 'suspended');
-    assert.equal((await call('POST', '/auth/login', { email: vendorEmail, password, role: 'vendor' })).statusCode, 403);
+    const blocked = await call('POST', '/auth/login', { email: vendorEmail, password, role: 'vendor' });
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.json().code, 'VENDOR_SUSPENDED');
+    assert.equal(blocked.json().message, 'Your account has been suspended');
     assert.equal((await call('GET', '/services')).json().length, 0);
     assert.equal((await call('PATCH', `/admin/vendors/${vendorId}/reactivate`, {}, adminToken)).json().status, 'active');
     assert.equal((await call('POST', '/auth/login', { email: vendorEmail, password, role: 'vendor' })).statusCode, 200);
@@ -299,6 +306,13 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
 
     assert.equal((await call('POST', '/admin/areas', { name: 'Manhattan', city: 'New York', state: 'NY' }, adminToken)).statusCode, 409);
     assert.equal((await call('PATCH', `/admin/areas/${brooklyn}/toggle`, {}, adminToken)).json().isActive, false);
+
+    // safe delete: refused while a vendor serves the area, allowed for an unused one
+    assert.equal((await call('DELETE', `/admin/areas/${manhattan}`, undefined, adminToken)).statusCode, 409);
+    const spare = (await call('POST', '/admin/areas', { name: 'Spare Zone', city: 'Albany', state: 'NY' }, adminToken)).json().id;
+    assert.equal((await call('DELETE', `/admin/areas/${spare}`, undefined, adminToken)).statusCode, 200);
+    assert.equal((await call('DELETE', `/admin/areas/${spare}`, undefined, adminToken)).statusCode, 404);
+    assert.equal((await call('DELETE', `/admin/areas/${spare}`, undefined, vendorToken)).statusCode, 403);
   });
 
   it('admin customers and audit trail', async () => {

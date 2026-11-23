@@ -6,12 +6,12 @@ import type { AppPlugin } from '../../types/app';
 import { hashPassword, randomToken } from '../../utils/crypto';
 import { notFound } from '../../utils/errors';
 import { toAdminVendor, toVendorRequest } from '../../utils/http';
-import { AdminVendorCreateBody, OptionalReasonBody, ReasonBody, RequestsQuery, VendorsQuery } from './schemas';
+import { AdminVendorCreateBody, ApproveVendorBody, OptionalReasonBody, ReasonBody, RequestsQuery, VendorsQuery } from './schemas';
 
 export const adminVendorRoutes: AppPlugin = async (app) => {
   const base = { tags: ['Admin: Vendors'], security: bearer };
-  const review = (id: string, adminId: string, action: string, reason: string | null) =>
-    one('fn_vendor_review', [id, adminId, action, reason]);
+  const review = (id: string, adminId: string, action: string, reason: string | null, commissionRate: number | null = null, notes: string | null = null) =>
+    one('fn_vendor_review', [id, adminId, action, reason, commissionRate, notes]);
 
   // ---------------- Vendors list / detail (admin "Vendors" screen) ----------------
   app.get('/admin/vendors', {
@@ -66,11 +66,12 @@ export const adminVendorRoutes: AppPlugin = async (app) => {
     schema: {
       ...base,
       summary: 'Approve a vendor',
-      description: "Enables the vendor's login and activates their areas.",
+      description: "Enables the vendor's login and activates their areas. Optional body: `commissionRate` (percent) and `notes`.",
       params: IdParams,
+      body: ApproveVendorBody,
       response: { 200: VendorDto, ...errors(400, 401, 403, 404, 409) },
     },
-  }, async (req) => toAdminVendor(await review(req.params.id, req.auth!.id, 'approve', null)));
+  }, async (req) => toAdminVendor(await review(req.params.id, req.auth!.id, 'approve', null, req.body?.commissionRate ?? null, req.body?.notes ?? null)));
 
   app.patch('/admin/vendors/:id/reject', {
     schema: { ...base, summary: 'Reject a vendor (reason required)', params: IdParams, body: ReasonBody, response: { 200: VendorDto, ...errors(400, 401, 403, 404, 409) } },
@@ -116,8 +117,8 @@ export const adminVendorRoutes: AppPlugin = async (app) => {
   });
 
   app.patch('/admin/vendor-requests/:id/approve', {
-    schema: { ...reqBase, summary: 'Approve an application (same as approving the vendor)', params: IdParams, response: { 200: VendorRequestDto, ...errors(400, 401, 403, 404, 409) } },
-  }, async (req) => toVendorRequest(await review(req.params.id, req.auth!.id, 'approve', null)));
+    schema: { ...reqBase, summary: 'Approve an application (same as approving the vendor)', params: IdParams, body: ApproveVendorBody, response: { 200: VendorRequestDto, ...errors(400, 401, 403, 404, 409) } },
+  }, async (req) => toVendorRequest(await review(req.params.id, req.auth!.id, 'approve', null, req.body?.commissionRate ?? null, req.body?.notes ?? null)));
 
   app.patch('/admin/vendor-requests/:id/reject', {
     schema: { ...reqBase, summary: 'Reject an application (reason required)', params: IdParams, body: ReasonBody, response: { 200: VendorRequestDto, ...errors(400, 401, 403, 404, 409) } },

@@ -85,6 +85,7 @@ export async function login(input: { email: string; password: string; role?: Rol
       throw forbidden(`Your application was rejected${vendor.rejectionReason ? `: ${vendor.rejectionReason}` : '.'}`, 'VENDOR_REJECTED');
     }
   }
+  if (user.role === 'vendor' && user.status === 'suspended') throw forbidden('Your account has been suspended', 'VENDOR_SUSPENDED');
   assertActive(user);
   return startSession(user);
 }

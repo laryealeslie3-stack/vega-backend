@@ -58,6 +58,8 @@ export const toAdminVendor = (row: Row | null) => {
     rating: v.rating,
     totalReviews: v.totalReviews,
     reviewedAt: v.reviewedAt,
+    commissionRate: v.commissionRate ?? null,
+    adminNotes: v.adminNotes ?? null,
     createdAt: v.createdAt,
   };
 };

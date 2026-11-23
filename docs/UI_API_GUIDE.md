@@ -265,7 +265,7 @@ Real examples. Full types: `generated/api-types.ts`.
 | "Sign in" pressed | `POST /auth/login` body `{ email, password }` (no role) | Session (§3.1) |
 
 * Use: `user.role` picks the portal (§1.3); `token` + `refreshToken` → `setAuthSession`; `user` → `loginSuccess`.
-* Errors, shown with `Alert('Error', message)`: `401 INVALID_CREDENTIALS`, `403 VENDOR_PENDING` ("…2-3 business days."), `403 VENDOR_REJECTED` (message includes the admin's reason), `403 ACCOUNT_DISABLED`.
+* Errors, shown with `Alert('Error', message)`: `401 INVALID_CREDENTIALS`, `403 VENDOR_PENDING` ("…2-3 business days."), `403 VENDOR_REJECTED` (message includes the admin's reason), `403 VENDOR_SUSPENDED` ("Your account has been suspended"), `403 ACCOUNT_DISABLED`.
 * State: `setLoading(true)` before, `loginFailure(message)` on error (resets the spinner).
 * "Skip" (guest) is unchanged: it creates a local guest with no token, so protected calls fail (open decision D10).
 
@@ -674,6 +674,7 @@ No backend (definitions open). Keep mock data.
 
 * Filter pills map to `status`: All = omit, **Active** = `active`, **Pending** = `pending`, Inactive has no meaning (returns nothing).
 * Screen fields: `name`, `businessName`, `email`, `status`, `totalBookings`, `rating`, `services` (count) — same names. The count badge on "Pending" = length of the pending list.
+* **Approve** accepts an optional body `{ commissionRate?: 0-100 (percent), notes? }`; both are stored and returned as `commissionRate` / `adminNotes` (`null` commission = platform default). The screen sends `{}` today.
 * **Reject** needs a reason (`PATCH …/reject` body `{ reason }`); this screen has no reason box, so leave that button as it is. Suspend/reactivate: `PATCH …/suspend` (reason optional), `PATCH …/reactivate` — no buttons on the screen.
 
 ### 8.2 Vendor requests — `(admin)/vendor-requests.tsx` and detail — ⏳ step 3
@@ -693,7 +694,7 @@ No backend (definitions open). Keep mock data.
 ```
 * The detail screen currently ignores `requestId` and shows a mock; read it from `useLocalSearchParams` and call the endpoint.
 * **Fields the screens read but the sign-up form never collects** (so the API cannot send them): `businessInfo.businessType`, `address`, `city`, `state`, `pincode`, `gstNumber`, `documents`, `contactInfo.alternatePhone`, and `requestedServices` (always `[]`). Add optional-chaining guards (`?.`) wherever a screen reads them (for example the list card's `businessInfo.city`, the detail's `businessType.charAt(0)`) so it does not crash; use `serviceableAreas[0]` (`city`, `state`) for the location line.
-* Approving enables the vendor's login and areas; the vendor can then sign in. Rejecting stores the reason, which the vendor sees at login.
+* Approving (optionally with `commissionRate` and `notes`, as above) enables the vendor's login and areas; the vendor can then sign in. Rejecting stores the reason, which the vendor sees at login.
 
 ### 8.3 Service requests — `(admin)/service-requests.tsx` — ⏳ step 3
 | When | Request | Returns |

@@ -2,6 +2,10 @@ import { z } from 'zod';
 import { uuid } from '../../schemas/common';
 
 export const ReasonBody = z.object({ reason: z.string().trim().min(1).max(500).describe('Shown to the vendor') });
+export const ApproveVendorBody = z.object({
+  commissionRate: z.number().min(0).max(100).optional().describe('Percent of each booking Vega keeps from this vendor. Omit to use the platform default (recorded only; payouts are not built yet)'),
+  notes: z.string().trim().max(500).optional().describe('Internal note, e.g. "Verified business license"'),
+}).nullish();
 export const OptionalReasonBody = z.object({ reason: z.string().trim().max(500).optional() }).nullish();
 export const StatusBody = z.object({ status: z.enum(['active', 'inactive', 'suspended']) });
 

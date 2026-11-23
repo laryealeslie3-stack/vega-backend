@@ -1,7 +1,7 @@
 # API endpoint catalogue
 
 > Generated from the live OpenAPI spec by `npm run docs:gen` — do not edit by hand.
-> 115 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+> 116 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
 
 ## Auth
 
@@ -171,6 +171,7 @@ Categories, service areas and service approvals
 |---|---|---|---|
 | `GET` | `/api/v1/admin/areas` | Bearer | List all service areas |
 | `POST` | `/api/v1/admin/areas` | Bearer | Create a service area |
+| `DELETE` | `/api/v1/admin/areas/{id}` | Bearer | Delete a service area (only if nothing uses it) |
 | `PUT` | `/api/v1/admin/areas/{id}` | Bearer | Update a service area |
 | `PATCH` | `/api/v1/admin/areas/{id}/toggle` | Bearer | Activate / deactivate a service area |
 | `GET` | `/api/v1/admin/categories` | Bearer | List all categories (including inactive) |
