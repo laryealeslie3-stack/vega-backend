@@ -62,6 +62,14 @@ export const AvailabilityQuery = z.object({ date: z.iso.date().describe('YYYY-MM
 export const MyBookingsQuery = PagingQuery.extend({
   tab: z.enum(['upcoming', 'previous']).optional().describe('Upcoming = not completed/cancelled; Previous = completed/cancelled'),
 });
+export const CancelBody = z.object({ reason: z.string().trim().max(500).optional() }).nullish();
+export const RescheduleBody = z.object({ scheduledAt: z.iso.datetime({ offset: true }).describe('The `startsAt` of a slot from GET /vendors/{id}/availability') });
+export const ReviewBody = z.object({
+  rating: z.number().int().min(1, 'Please choose a rating').max(5),
+  comment: z.string().trim().max(1000).optional(),
+  review: z.string().trim().max(1000).optional().describe('Alias of comment'),
+});
+export const ReviewsQuery = PagingQuery.extend({ sort: z.enum(['recent', 'highest', 'lowest']).optional() });
 const STATUS_TOKENS: string[] = [...BookingStatus.options, 'active'];
 /** `confirmed`, a comma list (`confirmed,assigned`) or the group `active` (confirmed, assigned, on_way, arrived, in_progress) */
 export const StatusFilter = z.string().trim().max(120)

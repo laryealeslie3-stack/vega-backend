@@ -59,6 +59,13 @@ export const ServiceRequestBody = z.object({
   areaIds: z.array(uuid).max(100).optional().describe("Must be among the vendor's own areas (GET /vendor/locations)"),
   locationIds: z.array(uuid).max(100).optional().describe('Alias of areaIds (the app calls areas locations)'),
 }).refine((b) => (b.areaIds ?? b.locationIds ?? []).length > 0, { message: 'Please select at least one service area.', path: ['areaIds'] });
+export const ServiceUpdateBody = z.object({
+  name: z.string().trim().min(1).max(150).optional(),
+  description: z.string().trim().min(1).max(2000).optional(),
+  price: z.number().positive().max(100000).optional().describe('USD'),
+  duration: z.number().int().positive().max(1440).optional().describe('Minutes'),
+  areaIds: z.array(uuid).min(1).max(100).optional().describe("Among the vendor's own areas"),
+});
 export const ServiceRequestsQuery = z.object({ status: z.enum(['pending', 'approved', 'rejected']).optional() });
 
 export const BoyCreateBody = z.object({

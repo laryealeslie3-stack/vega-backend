@@ -111,6 +111,26 @@ export const BookingDto = z.object({
   cancelledBy: z.string().optional(),
   createdAt: iso,
   confirmedAt: iso.optional(), assignedAt: iso.optional(), startedAt: iso.optional(), completedAt: iso.optional(), cancelledAt: iso.optional(),
+  rating: z.number().optional().describe('My rating (1-5) once reviewed'), review: z.string().optional().describe('My review text'),
+});
+
+export const ReviewDto = z.object({
+  id: uuid, bookingId: uuid, bookingCode: z.string(), customerName: z.string().describe('First name and initial, e.g. "Cathy C."'),
+  rating: z.number().describe('1-5'), comment: z.string().nullable(), review: z.string().nullable().describe('= comment'),
+  serviceName: z.string().nullable(), createdAt: iso,
+});
+export const ReviewSummaryDto = z.object({
+  averageRating: z.number(), totalReviews: z.number(),
+  ratingBreakdown: z.object({ '5': z.number(), '4': z.number(), '3': z.number(), '2': z.number(), '1': z.number() }),
+});
+export const AdminDashboardDto = z.object({
+  totalVendors: z.number(), pendingVendors: z.number(), activeVendors: z.number(), totalCustomers: z.number(), totalServiceBoys: z.number(),
+  totalServices: z.number(), pendingServiceRequests: z.number(),
+  totalBookings: z.number(), pendingBookings: z.number(), completedBookings: z.number(), todayBookings: z.number(), weekBookings: z.number(),
+  totalRevenue: z.number().describe('USD, completed bookings'), todayRevenue: z.number(), weekRevenue: z.number().describe('Last 7 days'),
+  monthlyRevenue: z.number().describe('This calendar month'),
+  revenueGrowthWeek: z.number().nullable().describe('% change of the last 7 days against the 7 days before; null when there is nothing to compare'),
+  bookingsGrowthWeek: z.number().nullable(),
 });
 
 export const BookingCountsDto = z.object({

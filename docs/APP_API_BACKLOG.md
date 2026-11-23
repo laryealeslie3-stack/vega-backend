@@ -41,22 +41,22 @@ The customer screens use their own option ids and a different price model. The b
 ## Phase 3 — New endpoints
 | # | Endpoint | Used by |
 |---|---|---|
-| 3.1 | `GET /admin/dashboard/stats` (totals, today/week bookings + revenue, completed, growth) | admin home (computed client-side today, capped at 100 rows) |
-| 3.2 | `PATCH /bookings/{id}/cancel` `{reason?}` (pending / confirmed) | customer bookings "Cancel Booking" |
-| 3.3 | `PATCH /bookings/{id}/reschedule` `{scheduledAt}` | customer bookings |
-| 3.4 | `POST /bookings/{id}/review` `{rating, review?}` + `rating` / `review` on the booking; `GET /vendors/{id}/reviews` | customer rate, choose-vendor reviews modal |
-| 3.5 | `GET /vendors/{id}` (public detail) | customer vendors card tap |
-| 3.6 | Admin booking actions: `PATCH /admin/bookings/{id}/cancel`, `/complete`, `/reassign`, `/restart` (+ `GET /admin/bookings/counts`) | admin bookings control |
-| 3.7 | `PUT` / `DELETE /vendor/services/{id}` (edit goes through admin re-approval) | vendor services Edit / Delete |
-| 3.8 | Bulk `PUT /vendor/pricing/{category}` `{overrides:[{field,key,enabled?,value?}]}` (or the app loops the per-key PUT) | `vendorApi.updatePricing` |
-| 3.9 | `GET /vendor/service-boys/{id}/location` | vendor "Track" |
-| 3.10 | `GET /service-boy/earnings?period=today / week / month` + payout / withdraw | service-boy earnings |
-| 3.11 | Notifications: `GET /admin/notifications`, `PATCH .../{id}/read`, `POST .../read-all` (+ feeds for the other roles) | admin notifications (mock) |
-| 3.12 | `GET/PUT /admin/settings` (platform fee, tax, commission, contact) | admin settings |
-| 3.13 | Chat: `GET/POST /bookings/{id}/messages` (threads per booking) | customer chat (demo today) |
-| 3.14 | Customer extras from the app's own list: wallet, favourites, coupons, payment methods, `customers/me/stats` | customer profile rows |
-| 3.15 | File upload (avatar, documents); needs a storage choice (Render has no disk) | profiles |
-| 3.16 | Quote for guests (`POST /bookings/quote` public); the app's "Skip" uses a fake token | guest flow |
+| 3.1 | **DONE** `GET /admin/dashboard/stats` (totals, today/week bookings + revenue, completed, growth) | admin home (computed client-side today, capped at 100 rows) |
+| 3.2 | **DONE** `PATCH /bookings/{id}/cancel` `{reason?}` (pending / confirmed) | customer bookings "Cancel Booking" |
+| 3.3 | **DONE** `PATCH /bookings/{id}/reschedule` `{scheduledAt}` | customer bookings |
+| 3.4 | **DONE** `POST /bookings/{id}/review` `{rating, review?}` + `rating` / `review` on the booking; `GET /vendors/{id}/reviews` | customer rate, choose-vendor reviews modal |
+| 3.5 | **DONE** `GET /vendors/{id}` (public detail) | customer vendors card tap |
+| 3.6 | **DONE** Admin booking actions: `PATCH /admin/bookings/{id}/cancel`, `/complete`, `/reassign`, `/restart` (+ `GET /admin/bookings/counts`) | admin bookings control |
+| 3.7 | **DONE** `PUT` / `DELETE /vendor/services/{id}` (edit goes through admin re-approval) | vendor services Edit / Delete |
+| 3.8 | **DONE** Bulk `PUT /vendor/pricing/{category}` `{overrides:[{field,key,enabled?,value?}]}` (or the app loops the per-key PUT) | `vendorApi.updatePricing` |
+| 3.9 | **DONE** `GET /vendor/service-boys/{id}/location` | vendor "Track" |
+| 3.10 | **PENDING DECISION** (earnings rule D9/D17) `GET /service-boy/earnings?period=today / week / month` + payout / withdraw | service-boy earnings |
+| 3.11 | **PENDING DECISION** (which events, which roles) Notifications: `GET /admin/notifications`, `PATCH .../{id}/read`, `POST .../read-all` (+ feeds for the other roles) | admin notifications (mock) |
+| 3.12 | **DONE** `GET/PUT /admin/settings` (platform fee, tax, commission, contact) | admin settings |
+| 3.13 | **PENDING DECISION** (who chats with whom, real time?) Chat: `GET/POST /bookings/{id}/messages` (threads per booking) | customer chat (demo today) |
+| 3.14 | **PENDING DECISION** (wallet / coupons / favourites / payment methods are not designed) Customer extras from the app's own list: wallet, favourites, coupons, payment methods, `customers/me/stats` | customer profile rows |
+| 3.15 | **PENDING DECISION** (storage: S3 / Cloudinary; Render has no disk) File upload (avatar, documents); needs a storage choice (Render has no disk) | profiles |
+| 3.16 | **PENDING DECISION** (guest browsing: should quotes be public?) Quote for guests (`POST /bookings/quote` public); the app's "Skip" uses a fake token | guest flow |
 
 Already in the backend (the app's own `MISSING_APIS.md` lists them as missing): areas CRUD incl. delete, vendor approve / reject (PATCH, with commissionRate / notes), vendor login status messages, vendor dashboard, service-boy dashboard / stats, job status / start / complete, `POST /service-boy/location`, `POST /quote-requests`.
 

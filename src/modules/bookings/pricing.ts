@@ -50,6 +50,14 @@ const FLOWS: Record<Slug, { fields: Record<string, string> }> = {
   office: { fields: { size: 'size', serviceType: 'service_type' } },
 };
 
+/** Rule key of an option from the API field + option key, e.g. ('home', 'cleaningType', 'deep') -> 'cleaning_type.deep'. */
+export function ruleKeyOf(slug: Slug, field: string, key: string): string {
+  if (field === 'extras') return `extra.${key}`;
+  const group = FLOWS[slug].fields[field];
+  if (!group) throw new AppError(400, 'INVALID_OPTION', `Unknown field: ${field}`);
+  return `${group}.${key}`;
+}
+
 export type Selections = Record<string, unknown> & { extras?: string[]; restrooms?: number };
 
 export interface Quote {

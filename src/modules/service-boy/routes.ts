@@ -1,11 +1,14 @@
 import { z } from 'zod';
-import { one, scalar } from '../../db/pg';
+import { one, rows, scalar } from '../../db/pg';
 import { authenticate, authorize } from '../../plugins/auth';
 import { bearer, errors, MessageBody } from '../../schemas/common';
 import { ServiceBoyDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { toServiceBoy } from '../../utils/http';
 import { getSettings } from '../bookings/mapper';
+import { ReviewDto } from '../../schemas/booking';
+import { ReviewsQuery } from '../bookings/schemas';
+import { offsetOf } from '../../schemas/common';
 
 const ProfileBody = z.object({
   name: z.string().trim().min(1).max(100).optional(),
@@ -36,6 +39,10 @@ export const serviceBoyRoutes: AppPlugin = async (app) => {
   app.addHook('preValidation', authenticate);
   app.addHook('preValidation', authorize('serviceBoy'));
   const base = { tags: ['Service Boy'], security: bearer };
+
+  app.get('/service-boy/reviews', {
+    schema: { ...base, summary: 'Reviews customers left for my jobs', querystring: ReviewsQuery, response: { 200: z.array(ReviewDto), ...errors(400, 401, 403) } },
+  }, async (req) => rows('fn_service_boy_reviews', [req.auth!.id, req.query.limit, offsetOf(req.query)]));
 
   app.get('/service-boy/stats', {
     schema: { ...base, summary: 'Home screen stats', response: { 200: StatsDto, ...errors(401, 403, 404) } },

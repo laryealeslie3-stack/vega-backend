@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { one, rows } from '../../db/pg';
 import { errors, IdParams, offsetOf, PagingQuery, uuid } from '../../schemas/common';
-import { AreaDto, CategoryDto, ServiceDto, VendorPublicDto } from '../../schemas/entities';
+import { AreaDto, CategoryDto, ServiceDto, VendorDetailPublicDto, VendorPublicDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
 import { toArea, toCategory } from '../../utils/http';
@@ -44,6 +44,21 @@ export const catalogRoutes: AppPlugin = async (app) => {
     const service = await one('fn_catalog_service', [req.params.id]);
     if (!service) throw notFound('Service not found');
     return service;
+  });
+
+  app.get('/vendors/:id', {
+    schema: {
+      tags,
+      summary: 'Vendor details (customer Vendors screen)',
+      description: 'Approved vendors only. Adds phone, categories, service areas and the approved services to the list item.',
+      params: IdParams,
+      response: { 200: VendorDetailPublicDto, ...errors(400, 404) },
+    },
+  }, async (req) => {
+    const v = await one<{ isOpen: boolean }>('fn_catalog_vendor_get', [req.params.id]);
+    if (!v) throw notFound('Vendor not found');
+    const extra = await one('fn_catalog_vendor_extras', [req.params.id]);
+    return { ...v, isStoreOpen: v.isOpen, ...extra };
   });
 
   app.get('/vendors', {

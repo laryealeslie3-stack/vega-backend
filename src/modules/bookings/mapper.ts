@@ -65,6 +65,8 @@ export function toBooking(row: Row, tz: string) {
     startedAt: row.startedAt ?? undefined,
     completedAt: row.completedAt ?? undefined,
     cancelledAt: row.cancelledAt ?? undefined,
+    rating: row.rating ?? undefined,
+    review: row.review ?? undefined,
   };
 }
 

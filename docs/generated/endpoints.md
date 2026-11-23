@@ -1,7 +1,15 @@
 # API endpoint catalogue
 
 > Generated from the live OpenAPI spec by `npm run docs:gen` — do not edit by hand.
-> 116 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+> 136 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+
+## Admin: Settings
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/dashboard/stats` | Bearer | Home screen figures (totals, today, last 7 days, revenue, growth) |
+| `GET` | `/api/v1/admin/settings` | Bearer | Platform settings |
+| `PUT` | `/api/v1/admin/settings` | Bearer | Update platform settings (send only what changes) |
 
 ## Auth
 
@@ -40,6 +48,7 @@ Public browsing for customers: categories, areas, services, vendors
 | `GET` | `/api/v1/services` | Public | Search services |
 | `GET` | `/api/v1/services/{id}` | Public | Service details |
 | `GET` | `/api/v1/vendors` | Public | List approved vendors |
+| `GET` | `/api/v1/vendors/{id}` | Public | Vendor details (customer Vendors screen) |
 
 ## Customer
 
@@ -65,10 +74,15 @@ Customer booking flow: prices, slots, quote, place and view bookings
 | `GET` | `/api/v1/bookings` | Bearer | My bookings (Upcoming / Previous tabs) |
 | `POST` | `/api/v1/bookings` | Bearer | Place a booking |
 | `GET` | `/api/v1/bookings/{id}` | Bearer | Booking details |
+| `PATCH` | `/api/v1/bookings/{id}/cancel` | Bearer | Cancel my booking |
+| `PATCH` | `/api/v1/bookings/{id}/reschedule` | Bearer | Move my booking to another time slot |
+| `POST` | `/api/v1/bookings/{id}/review` | Bearer | Rate a completed booking |
 | `POST` | `/api/v1/bookings/quote` | Bearer | Price a booking and list the vendors that can do it |
 | `GET` | `/api/v1/pricing/{category}` | Public | Options and prices for a booking flow (home / car / office) |
 | `GET` | `/api/v1/vendors/{id}/availability` | Public | Time slots of a vendor for a day (schedule screen) |
 | `GET` | `/api/v1/vendors/{id}/pricing/{category}` | Public | A vendor's own options, prices and descriptions for a category |
+| `GET` | `/api/v1/vendors/{id}/reviews` | Public | A vendor's reviews |
+| `GET` | `/api/v1/vendors/{id}/reviews/summary` | Public | Rating average and how many 1-5 star reviews a vendor has |
 
 ## Vendor: Pricing
 
@@ -77,6 +91,7 @@ Per-vendor prices, descriptions and included lists that override the platform de
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/vendor/pricing/{category}` | Bearer | My options for a category (platform defaults with my overrides) |
+| `PUT` | `/api/v1/vendor/pricing/{category}` | Bearer | Set several options at once (price and/or on-off) |
 | `DELETE` | `/api/v1/vendor/pricing/{category}/{key}` | Bearer | Go back to the platform default for one option |
 | `PUT` | `/api/v1/vendor/pricing/{category}/{key}` | Bearer | Set my price / description / included list / duration for one option, or switch it off |
 
@@ -110,16 +125,20 @@ Vendor registration and the vendor portal (profile, locations, services, service
 | `GET` | `/api/v1/vendor/profile` | Bearer | My vendor profile |
 | `PUT` | `/api/v1/vendor/profile` | Bearer | Update my vendor profile |
 | `POST` | `/api/v1/vendor/register` | Public | Submit a vendor application |
+| `GET` | `/api/v1/vendor/reviews` | Bearer | Reviews of my store |
 | `GET` | `/api/v1/vendor/service-boys` | Bearer | List my service boys |
 | `POST` | `/api/v1/vendor/service-boys` | Bearer | Create a service boy |
 | `DELETE` | `/api/v1/vendor/service-boys/{id}` | Bearer | Delete a service boy (only if no job history) |
 | `GET` | `/api/v1/vendor/service-boys/{id}` | Bearer | Service boy details |
 | `PUT` | `/api/v1/vendor/service-boys/{id}` | Bearer | Update a service boy (or deactivate) |
+| `GET` | `/api/v1/vendor/service-boys/{id}/location` | Bearer | A service boy's last known location (the Track button) |
 | `GET` | `/api/v1/vendor/service-requests` | Bearer | My service requests (My Service Requests screen) |
 | `POST` | `/api/v1/vendor/service-requests` | Bearer | Submit a new service for admin approval (Add New Service screen) |
 | `GET` | `/api/v1/vendor/service-requests/{id}` | Bearer | Service request details |
 | `POST` | `/api/v1/vendor/service-requests/{id}/resubmit` | Bearer | Resubmit a rejected request |
 | `GET` | `/api/v1/vendor/services` | Bearer | List my live services |
+| `DELETE` | `/api/v1/vendor/services/{id}` | Bearer | Delete a service (only when it has no bookings) |
+| `PUT` | `/api/v1/vendor/services/{id}` | Bearer | Edit a live service (name, description, price, duration, areas) |
 | `PATCH` | `/api/v1/vendor/services/{id}/toggle` | Bearer | Switch a service on / off |
 | `GET` | `/api/v1/vendor/stats` | Bearer | Stat cards of the Home screen |
 | `PATCH` | `/api/v1/vendor/store-status` | Bearer | Open / close the store (the Home screen switch) |
@@ -141,6 +160,7 @@ Service-boy portal: profile, online switch, location, jobs
 | `POST` | `/api/v1/service-boy/location` | Bearer | Send the device location |
 | `GET` | `/api/v1/service-boy/profile` | Bearer | My profile (Profile screen) |
 | `PUT` | `/api/v1/service-boy/profile` | Bearer | Edit my profile |
+| `GET` | `/api/v1/service-boy/reviews` | Bearer | Reviews customers left for my jobs |
 | `GET` | `/api/v1/service-boy/stats` | Bearer | Home screen stats |
 | `PATCH` | `/api/v1/service-boy/status` | Bearer | Go online / offline (Home screen switch) |
 
@@ -201,6 +221,11 @@ All bookings (read-only)
 |---|---|---|---|
 | `GET` | `/api/v1/admin/bookings` | Bearer | All bookings |
 | `GET` | `/api/v1/admin/bookings/{id}` | Bearer | Booking details |
+| `PATCH` | `/api/v1/admin/bookings/{id}/cancel` | Bearer | Cancel a booking (admin) |
+| `PATCH` | `/api/v1/admin/bookings/{id}/complete` | Bearer | Mark a booking completed (admin) |
+| `PATCH` | `/api/v1/admin/bookings/{id}/reassign` | Bearer | Reassign a booking to another service boy or vendor (admin) |
+| `PATCH` | `/api/v1/admin/bookings/{id}/restart` | Bearer | Restart a booking (admin) |
+| `GET` | `/api/v1/admin/bookings/counts` | Bearer | Booking counts per status (filter chips) |
 | `GET` | `/api/v1/admin/quote-requests` | Bearer | Enterprise office quote requests (newest first) |
 
 ## Admin: People

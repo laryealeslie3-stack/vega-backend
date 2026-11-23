@@ -848,3 +848,24 @@ Notes: `vendorApi.getBookings` is already defined with a status query; the `GET 
 | Vendors screen extras (services, areas, filters) | Not in the endpoint yet |
 
 Details and status per requirement: [UI_REQUIREMENTS.md](./UI_REQUIREMENTS.md).
+
+---
+
+## 12. Newer endpoints (added after the screen sections above)
+
+| Screen / feature | Endpoint | Notes |
+|---|---|---|
+| Customer · My Bookings "Cancel Booking" | `PATCH /bookings/{id}/cancel` body `{ reason? }` | Only `pending` / `confirmed`; `409` once a service boy is assigned. Returns the booking (`status: "cancelled"`, `cancelReason`, `cancelledAt`) |
+| Customer · reschedule | `PATCH /bookings/{id}/reschedule` body `{ scheduledAt }` | `scheduledAt` = the `startsAt` of a slot from `GET /vendors/{id}/availability`. A confirmed booking returns to `pending` (the vendor accepts the new time) |
+| Customer · "Rate" | `POST /bookings/{id}/review` body `{ rating: 1-5, comment? }` | Completed bookings only, once. The booking then carries `rating` and `review` |
+| Customer · vendor reviews modal | `GET /vendors/{id}/reviews?sort=recent\|highest\|lowest` (public), `GET /vendors/{id}/reviews/summary` | Names are shortened ("Cathy C."); summary has `averageRating`, `totalReviews`, `ratingBreakdown` |
+| Customer · vendor card tap | `GET /vendors/{id}` (public) | List fields plus `phone`, `categories`, `serviceAreas`, `services` |
+| Vendor · reviews | `GET /vendor/reviews` | Same shape as the public list |
+| Vendor · Services Edit / Delete | `PUT /vendor/services/{id}` `{ name?, description?, price?, duration?, areaIds? }`, `DELETE /vendor/services/{id}` | Edits apply immediately; delete is refused (`409`) when the service has bookings: switch it off instead |
+| Vendor · Track | `GET /vendor/service-boys/{id}/location` | `{ latitude, longitude, updatedAt, isOnline }`; coordinates are null until the service boy sends a location |
+| Vendor · prices in one call | `PUT /vendor/pricing/{category}` `{ overrides: [{ field, key, value?, enabled? }] }` | `field` is the screen field (`cleaningType`, `carType`, `extras` ...) or `base` |
+| Service boy · reviews | `GET /service-boy/reviews` | |
+| Admin · Home | `GET /admin/dashboard/stats` | Totals, today / last 7 days, completed-booking revenue, growth % (null when there is nothing to compare) |
+| Admin · Bookings chips | `GET /admin/bookings/counts` | `{ all, pending, confirmed, assigned, on_way, arrived, in_progress, completed, cancelled }` |
+| Admin · Admin Control dialog | `PATCH /admin/bookings/{id}/cancel` `{ reason }`, `/complete` `{ notes? }`, `/reassign` `{ serviceBoyId? \| vendorId?, notes? }`, `/restart` `{ notes? }` | Reassigning to another vendor returns the booking to `pending`; restart works on cancelled or in-flight bookings with a future time |
+| Admin · Settings | `GET /admin/settings`, `PUT /admin/settings` (send only what changes) | Fee, tax, default commission, time zone, booking slots, cancellation window, support contact. USD only |

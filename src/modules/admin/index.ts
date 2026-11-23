@@ -5,6 +5,7 @@ import { adminCatalogRoutes } from './catalog.routes';
 import { adminPeopleRoutes } from './people.routes';
 import { adminPricingRoutes } from './pricing.routes';
 import { adminQuoteRequestRoutes } from './quote-requests.routes';
+import { adminSettingsRoutes } from './settings.routes';
 import { adminServiceRequestRoutes } from './service-requests.routes';
 import { adminVendorRoutes } from './vendors.routes';
 
@@ -19,4 +20,5 @@ export const adminRoutes: AppPlugin = async (app) => {
   await app.register(adminQuoteRequestRoutes);
   await app.register(adminPricingRoutes);
   await app.register(adminPeopleRoutes);
+  await app.register(adminSettingsRoutes);
 };

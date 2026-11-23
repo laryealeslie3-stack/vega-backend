@@ -124,6 +124,13 @@ export const VendorPublicDto = z.object({
   isOpen: z.boolean().describe('Store open / closed'), isStoreOpen: z.boolean().optional().describe('= isOpen'),
 });
 
+export const VendorDetailPublicDto = VendorPublicDto.extend({
+  phone: nstr,
+  categories: z.array(z.object({ id: uuid, name: z.string(), icon: nstr })),
+  serviceAreas: z.array(z.object({ id: uuid, name: z.string(), city: z.string(), state: z.string() })),
+  services: z.array(z.object({ id: uuid, name: z.string(), price: z.number(), duration: z.number().describe('minutes'), categoryName: z.string() })),
+});
+
 // ---- Service requests (vendor "Add New Service" -> admin approval) ----
 export const ServiceRequestDto = z.object({
   id: uuid, vendorId: uuid, vendorName: z.string(),

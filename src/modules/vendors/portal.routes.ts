@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { one, rows, scalar } from '../../db/pg';
 import { bearer, errors, IdParams, MessageBody, offsetOf, PagingQuery } from '../../schemas/common';
+import { ReviewDto } from '../../schemas/booking';
+import { ReviewsQuery } from '../bookings/schemas';
 import { LocationDto, ServiceBoyCreatedDto, ServiceBoyDto, ServiceDto, ServiceRequestDto, VendorDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { hashPassword, randomToken } from '../../utils/crypto';
@@ -12,7 +14,7 @@ import { changePassword } from '../auth/service';
 import { vendorGuard } from './guard';
 import {
   BoyCreateBody, BoysQuery, BoyUpdateBody, LocationAddBody, LocationUpdateBody, ProfileBody, ServiceRequestBody,
-  ServiceRequestsQuery, VendorChangePasswordBody,
+  ServiceRequestsQuery, ServiceUpdateBody, VendorChangePasswordBody,
 } from './schemas';
 
 /** Vendor portal (role = vendor). Only approved vendors can log in. */
@@ -81,6 +83,27 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
   app.patch('/vendor/services/:id/toggle', {
     schema: { ...base, summary: 'Switch a service on / off', params: IdParams, response: { 200: ServiceDto, ...errors(400, 401, 404, 409) } },
   }, async (req) => toService(await one('fn_vendor_service_toggle', [req.vendorId, req.params.id])));
+
+  app.put('/vendor/services/:id', {
+    schema: {
+      ...base,
+      summary: 'Edit a live service (name, description, price, duration, areas)',
+      description: 'Changes apply immediately (no new admin approval). Only approved or switched-off services can be edited.',
+      params: IdParams,
+      body: ServiceUpdateBody,
+      response: { 200: ServiceDto, ...errors(400, 401, 404, 409) },
+    },
+  }, async (req) => {
+    const b = req.body;
+    return toService(await one('fn_vendor_service_update', [req.vendorId, req.params.id, b.name ?? null, b.description ?? null, b.price ?? null, b.duration ?? null, b.areaIds ?? null]));
+  });
+
+  app.delete('/vendor/services/:id', {
+    schema: { ...base, summary: 'Delete a service (only when it has no bookings)', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 404, 409) } },
+  }, async (req) => {
+    await scalar('fn_vendor_service_delete', [req.vendorId, req.params.id]);
+    return { message: 'Service deleted' };
+  });
 
   // ---- Service requests ("Add New Service" -> admin approval) ----
   app.get('/vendor/service-requests', {
@@ -156,6 +179,20 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
     const b = req.body;
     return toServiceBoy(await one('fn_service_boy_update', [req.vendorId, req.params.id, b.name ?? null, b.phone ?? null, b.status ?? null]));
   });
+
+  app.get('/vendor/service-boys/:id/location', {
+    schema: {
+      ...base,
+      summary: "A service boy's last known location (the Track button)",
+      description: 'Updated whenever the service boy app sends its location. `updatedAt` tells how fresh it is; coordinates are null until the first update.',
+      params: IdParams,
+      response: { 200: z.object({ latitude: z.number().nullable(), longitude: z.number().nullable(), updatedAt: z.string().nullable(), isOnline: z.boolean() }), ...errors(400, 401, 404) },
+    },
+  }, async (req) => one('fn_vendor_service_boy_location', [req.vendorId, req.params.id]));
+
+  app.get('/vendor/reviews', {
+    schema: { ...base, summary: 'Reviews of my store', querystring: ReviewsQuery, response: { 200: z.array(ReviewDto), ...errors(400, 401, 403) } },
+  }, async (req) => rows('fn_vendor_reviews', [req.vendorId, req.query.sort ?? null, req.query.limit, offsetOf(req.query)]));
 
   app.delete('/vendor/service-boys/:id', {
     schema: { ...base, summary: 'Delete a service boy (only if no job history)', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 404, 409) } },
