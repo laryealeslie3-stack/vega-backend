@@ -1,7 +1,7 @@
 import { buildApp } from './app';
 import { env } from './config/env';
 import { DB_SCHEMA } from './config/schema';
-import { pool } from './db/pg';
+import { pool, rawQuery } from './db/pg';
 
 // Stop at once, with a clear message, if the database is unreachable or the migrations were not applied
 async function checkDatabase() {
@@ -13,8 +13,8 @@ async function checkDatabase() {
     /* malformed URL: fall through to the connection error */
   }
   try {
-    const res = await pool.query(`SELECT to_regclass('${DB_SCHEMA}.users') AS users`);
-    if (!res.rows[0].users) {
+    const res = await rawQuery<{ users: string | null }>(`SELECT to_regclass('${DB_SCHEMA}.users') AS users`);
+    if (!res[0].users) {
       console.error(`\nConnected to ${target}, but the "${DB_SCHEMA}" schema has no Vega tables yet.\nRun:  npm run db:apply   (or run db/migrations/*.sql in order)\n`);
       process.exit(1);
     }

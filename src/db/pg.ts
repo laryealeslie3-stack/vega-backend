@@ -11,9 +11,21 @@ types.setTypeParser(20, (v) => parseInt(v, 10));
 export const pool = new Pool({ connectionString: env.DATABASE_URL, max: 10 });
 
 // Set search_path on each new connection (required for Neon pooled connections)
-pool.on('connect', (client) => {
-  client.query(`SET search_path TO ${DB_SCHEMA}, public`);
+pool.on('connect', async (client) => {
+  await client.query(`SET search_path TO ${DB_SCHEMA}, public`);
 });
+
+/** Run a raw query with search_path explicitly set (for bootstrap checks before pool events fire reliably) */
+export async function rawQuery<T = any>(sql: string): Promise<T[]> {
+  const client = await pool.connect();
+  try {
+    await client.query(`SET search_path TO ${DB_SCHEMA}, public`);
+    const res = await client.query(sql);
+    return res.rows as T[];
+  } finally {
+    client.release();
+  }
+}
 
 type Queryable = Pick<PoolClient, 'query'>;
 
