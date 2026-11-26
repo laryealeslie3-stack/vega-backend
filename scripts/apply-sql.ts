@@ -29,9 +29,10 @@ export async function applySql(connectionString: string, root = path.resolve(pro
 }
 
 if (require.main === module) {
-  const url = process.env.DATABASE_URL;
+  // Prefer unpooled connection for migrations (required for session-level operations)
+  const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!url) {
-    console.error('Set DATABASE_URL first');
+    console.error('Set DATABASE_URL or DATABASE_URL_UNPOOLED first');
     process.exit(1);
   }
   applySql(url).catch((e) => {
