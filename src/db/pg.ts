@@ -6,9 +6,14 @@ import { DB_SCHEMA } from '../config/schema';
 types.setTypeParser(1700, (v) => parseFloat(v));
 types.setTypeParser(20, (v) => parseInt(v, 10));
 
-// Every Vega object lives in the `vega` schema. Function bodies resolve table names through the search path, so it is
-// sent as a connection start-up option: each connection selects the schema before running anything (no extra query).
-export const pool = new Pool({ connectionString: env.DATABASE_URL, max: 10, options: `-c search_path=${DB_SCHEMA},public` });
+// Every Vega object lives in the `vega` schema. Function bodies resolve table names through the search path.
+// Note: Neon pooled connections don't support startup parameters, so we set search_path via pool event instead.
+export const pool = new Pool({ connectionString: env.DATABASE_URL, max: 10 });
+
+// Set search_path on each new connection (required for Neon pooled connections)
+pool.on('connect', (client) => {
+  client.query(`SET search_path TO ${DB_SCHEMA}, public`);
+});
 
 type Queryable = Pick<PoolClient, 'query'>;
 
