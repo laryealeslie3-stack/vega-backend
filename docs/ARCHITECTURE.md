@@ -36,7 +36,7 @@ flowchart LR
   API -->|"parameterised SELECT * FROM fn_...()"| DB
   API -->|"verify ID token"| G["Google Sign-In"]
   API -->|"password / credential emails"| M["Resend (email)"]
-  API -.->|"planned"| P["Stripe, Expo push, SMS, file storage"]
+  API -->|"HTTPS"| P["Stripe, Resend, Expo push"]
   Dev["Developers / admins"] -->|"Swagger UI at /docs"| API
 ```
 

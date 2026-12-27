@@ -3,6 +3,7 @@ import { validatorCompiler } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { env } from './config/env';
 import { pool } from './db/pg';
+import { pushSoon } from './modules/notifications/push';
 import { registerErrorHandling } from './plugins/error-handler';
 import { registerSecurity } from './plugins/security';
 import { registerSwagger } from './plugins/swagger';
@@ -22,6 +23,11 @@ export async function buildApp() {
   registerErrorHandling(app);
   await registerSecurity(app);
   await registerSwagger(app); // must come before the routes so they are collected
+
+  // Any change can leave a notification for someone's phone
+  app.addHook('onResponse', async (req, reply) => {
+    if (req.method !== 'GET' && reply.statusCode < 400) pushSoon();
+  });
 
   app.get('/health', {
     schema: { tags: ['System'], summary: 'Liveness + database check', response: { 200: z.object({ status: z.literal('ok') }) } },

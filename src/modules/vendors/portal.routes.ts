@@ -2,22 +2,32 @@ import { z } from 'zod';
 import { env } from '../../config/env';
 import { one, rows, scalar } from '../../db/pg';
 import { bearer, errors, IdParams, MessageBody, offsetOf, PagingQuery } from '../../schemas/common';
-import { ReviewDto } from '../../schemas/booking';
+import { PricingDto, ReviewDto } from '../../schemas/booking';
 import { getSettings } from '../bookings/mapper';
+import { describePricing, loadVendorRules, type Slug } from '../bookings/pricing';
+import { flowOf, loadServiceRules, mergeOverrides, type OverrideInput, type ServiceRow } from '../bookings/service-pricing';
 import { ReviewsQuery } from '../bookings/schemas';
 import { LocationDto, ServiceBoyCreatedDto, ServiceBoyDto, ServiceDto, ServiceRequestDto, VendorDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { hashPassword, randomToken } from '../../utils/crypto';
-import { notFound } from '../../utils/errors';
+import { AppError, notFound } from '../../utils/errors';
 import { toAdminVendor, toLocation, toService, toServiceBoy, toServiceRequest } from '../../utils/http';
 import { sendEmail } from '../../utils/mailer';
 import { changePassword } from '../auth/service';
 import { vendorGuard } from './guard';
 import {
   BoyCreateBody, BoysQuery, BoyUpdateBody, LocationAddBody, LocationUpdateBody, ProfileBody, ServiceRequestBody,
-  ServiceRequestsQuery, ServiceUpdateBody, VendorChangePasswordBody,
+  ServicePricingBody, ServiceRequestsQuery, ServiceUpdateBody, VendorChangePasswordBody,
 } from './schemas';
 import { DocumentBody, DocumentDto, EarningsQuery, VendorEarningsDto } from './schemas';
+
+/** The option prices of the "Add New Service" screen, checked against the category's options */
+async function requestOverrides(vendorId: string, categoryId: string, input: OverrideInput[]) {
+  const category = (await rows<{ id: string; bookingKey: string | null }>('fn_categories', [true])).find((c) => c.id === categoryId);
+  const slug = flowOf(category?.bookingKey);
+  const vendorRules = slug ? (await loadVendorRules(slug, [vendorId])).get(vendorId) ?? [] : [];
+  return mergeOverrides(slug, vendorRules, {}, input);
+}
 
 /** Vendor portal (role = vendor). Only approved vendors can log in. */
 export const vendorPortalRoutes: AppPlugin = async (app) => {
@@ -100,6 +110,49 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
     return toService(await one('fn_vendor_service_update', [req.vendorId, req.params.id, b.name ?? null, b.description ?? null, b.price ?? null, b.duration ?? null, b.areaIds ?? null]));
   });
 
+  // Price editor of one service (tap a service on the Services screen)
+  const ownService = async (vendorId: string, id: string) => {
+    const service = (await rows<ServiceRow>('fn_vendor_services', [vendorId])).find((s) => s.id === id);
+    if (!service) throw notFound('Service not found');
+    const slug = flowOf(service.categoryKey);
+    if (!slug) throw new AppError(409, 'NO_OPTIONS', 'Services in this category have one fixed price and no options');
+    return { service, slug };
+  };
+  const servicePricing = async (service: ServiceRow, slug: Slug) => {
+    const [ruleRows, s] = await Promise.all([loadServiceRules(slug, service), getSettings()]);
+    return describePricing(slug, ruleRows, s.platformFee, s.taxRate);
+  };
+
+  app.get('/vendor/services/:id/pricing', {
+    schema: {
+      ...base,
+      summary: 'Option prices of one of my services',
+      description: '`serviceBase` is the price of the service. Each option shows `value` (what this service charges), `platformValue` (the standard price), `customized` and `enabled`. 409 for a service without options.',
+      params: IdParams,
+      response: { 200: PricingDto, ...errors(400, 401, 404, 409) },
+    },
+  }, async (req) => {
+    const { service, slug } = await ownService(req.vendorId!, req.params.id);
+    return servicePricing(service, slug);
+  });
+
+  app.put('/vendor/services/:id/pricing', {
+    schema: {
+      ...base,
+      summary: 'Change the price and the option prices of one of my services',
+      description: 'Applies immediately to new bookings of this service only. Send only what changes.',
+      params: IdParams,
+      body: ServicePricingBody,
+      response: { 200: PricingDto, ...errors(400, 401, 404, 409) },
+    },
+  }, async (req) => {
+    const { service, slug } = await ownService(req.vendorId!, req.params.id);
+    const vendorRules = (await loadVendorRules(slug, [service.vendorId])).get(service.vendorId) ?? [];
+    const merged = mergeOverrides(slug, vendorRules, service.pricingOverrides, req.body.overrides);
+    const updated = await one<ServiceRow>('fn_vendor_service_pricing_set', [req.vendorId, service.id, req.body.price ?? null, JSON.stringify(merged)]);
+    return servicePricing(updated!, slug);
+  });
+
   app.delete('/vendor/services/:id', {
     schema: { ...base, summary: 'Delete a service (only when it has no bookings)', params: IdParams, response: { 200: MessageBody, ...errors(400, 401, 404, 409) } },
   }, async (req) => {
@@ -122,7 +175,10 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
     },
   }, async (req, reply) => {
     const b = req.body;
-    const created = await one('fn_service_request_create', [req.vendorId, b.categoryId, b.serviceName, b.description, b.price, b.duration, b.areaIds ?? b.locationIds]);
+    const created = await one('fn_service_request_create', [
+      req.vendorId, b.categoryId, b.serviceName, b.description, b.price, b.duration, b.areaIds ?? b.locationIds,
+      JSON.stringify(b.pricingOverrides?.length ? await requestOverrides(req.vendorId!, b.categoryId, b.pricingOverrides) : {}),
+    ]);
     return reply.code(201).send(toServiceRequest(created));
   });
 
@@ -198,15 +254,15 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
       summary: 'My earnings (completed bookings)',
       description:
         'Per job: gross = service price, platform commission (my commission rate, else the platform default), the service-boy share (platform setting, 0 by default) and my net. ' +
-        '`pending` = net not paid out yet (there is no payout flow yet, so everything is pending).',
+        '`pending` = net not settled yet. `balance` = what is open between Vega and me now, for all periods: see `GET /admin/vendor-balances`.',
       querystring: EarningsQuery,
       response: { 200: VendorEarningsDto, ...errors(400, 401, 403) },
     },
   }, async (req) => {
     const tz = (await getSettings()).timezone;
     const period = req.query.period;
-    const [sum, days] = await Promise.all([one('fn_vendor_earnings', [req.vendorId, period, tz]), rows('fn_vendor_earnings_days', [req.vendorId, period, tz])]);
-    return { period, ...sum, days };
+    const [sum, days, balance] = await Promise.all([one('fn_vendor_earnings', [req.vendorId, period, tz]), rows('fn_vendor_earnings_days', [req.vendorId, period, tz]), one('fn_vendor_balances', [req.vendorId])]);
+    return { period, ...sum, days, balance };
   });
 
   app.get('/vendor/documents', {

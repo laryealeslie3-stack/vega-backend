@@ -2,7 +2,7 @@
   "name": "vega-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "Vega operations backend (Fastify + Prisma + PostgreSQL)",
+  "description": "Vega backend (Fastify + Prisma + PostgreSQL)",
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "docs:gen": "tsx scripts/gen-docs.ts",
     "db:local": "tsx scripts/local-db.ts",
-    "test": "tsx --test --test-concurrency=1 --test-timeout=240000 test/auth.test.ts test/phase2.test.ts test/service-boy.test.ts test/bookings.test.ts test/customer.test.ts test/pricing.test.ts test/phase3.test.ts test/phase4.test.ts test/errors.test.ts test/docs.test.ts",
+    "test": "tsx --test --test-concurrency=1 --test-timeout=240000 test/auth.test.ts test/phase2.test.ts test/service-boy.test.ts test/bookings.test.ts test/customer.test.ts test/pricing.test.ts test/phase3.test.ts test/phase4.test.ts test/errors.test.ts test/service-booking.test.ts test/location.test.ts test/docs.test.ts test/mailer.test.ts test/payments.test.ts test/coupons.test.ts test/places.test.ts",
+    "mail:test": "tsx scripts/test-email.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "db:apply": "tsx scripts/apply-sql.ts"
   },
@@ -33,6 +34,7 @@
     "google-auth-library": "^11.3.2",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
+    "stripe": "^23.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

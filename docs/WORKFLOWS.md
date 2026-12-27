@@ -91,15 +91,15 @@ sequenceDiagram
   participant Mail as Email provider
   App->>API: POST /auth/forgot-password (email)
   API->>DB: fn_user_get_by_email
-  opt account exists and is active
-    API->>DB: fn_password_reset_create (SHA-256 of token, 1 hour)
-    API->>Mail: email link containing the token
+  opt active customer, not asked too often
+    API->>DB: fn_password_reset_start (keyed hash of a 6-digit code, 10 minutes)
+    API->>Mail: email with the code
   end
   API-->>App: 200 same message either way
-  App->>API: POST /auth/reset-password (token, new password)
-  API->>DB: fn_password_reset_complete
-  Note over DB: sets the password, marks the token used, revokes every refresh token
-  API-->>App: 200 or 400 INVALID_RESET_TOKEN
+  App->>API: POST /auth/reset-password (email, code, new password)
+  API->>DB: fn_password_reset_finish
+  Note over DB: sets the password, marks the code used (5 tries), revokes every refresh token
+  API-->>App: 200 or 400 INVALID_RESET_CODE
 ```
 
 ## 2. Vendor onboarding

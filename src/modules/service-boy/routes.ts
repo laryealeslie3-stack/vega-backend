@@ -26,9 +26,9 @@ const LocationBody = z.object({
 
 const BoyEarningsDto = z.object({
   period: z.enum(['today', 'week', 'month', 'all']),
-  total: z.number().describe('USD'), jobs: z.number(), pending: z.number(),
-  days: z.array(z.object({ day: z.string(), jobs: z.number(), amount: z.number() })),
-  recent: z.array(z.object({ bookingId: z.string(), bookingCode: z.string(), serviceName: z.string().nullable(), amount: z.number(), completedAt: z.string().nullable(), status: z.enum(['pending', 'paid']) })),
+  total: z.number().describe('USD: the service price of the finished jobs, without fee and tax'), jobs: z.number(),
+  days: z.array(z.object({ day: z.string().describe('YYYY-MM-DD'), jobs: z.number(), amount: z.number() })),
+  recent: z.array(z.object({ bookingId: z.string(), bookingCode: z.string(), serviceName: z.string().nullable(), amount: z.number(), completedAt: z.string().nullable() })),
 });
 
 const StatsDto = z.object({
@@ -42,7 +42,7 @@ const StatsDto = z.object({
   todayCompleted: z.number().describe('Jobs I completed today'),
   weekJobs: z.number().describe('Jobs completed in the last 7 days'),
   monthJobs: z.number().describe('Jobs completed this calendar month'),
-  todayEarnings: z.number().describe('USD; the platform pays service boys a share only when it sets one (admin settings)'),
+  todayEarnings: z.number().describe('USD: service price of the jobs finished today. A record only, the vendor pays the service boy personally'),
   weekEarnings: z.number(),
   monthEarnings: z.number(),
 });
@@ -60,8 +60,8 @@ export const serviceBoyRoutes: AppPlugin = async (app) => {
   app.get('/service-boy/earnings', {
     schema: {
       ...base,
-      summary: 'My earnings (Earnings screen)',
-      description: '`total` is my share of completed jobs in the period; `pending` is not paid out yet (there is no payout flow yet). `recent` lists the latest jobs.',
+      summary: 'My finished jobs and their value (Earnings screen)',
+      description: 'A record of the work done, not a payout: the vendor pays the service boy personally. Everything follows `period`; `recent` lists up to 100 jobs, newest first.',
       querystring: EarningsQuery,
       response: { 200: BoyEarningsDto, ...errors(400, 401, 403) },
     },
@@ -71,7 +71,7 @@ export const serviceBoyRoutes: AppPlugin = async (app) => {
     const [sum, days, recent] = await Promise.all([
       one('fn_service_boy_earnings', [req.auth!.id, period, tz]),
       rows('fn_service_boy_earnings_days', [req.auth!.id, period, tz]),
-      rows('fn_service_boy_earnings_recent', [req.auth!.id, 10]),
+      rows('fn_service_boy_earnings_recent', [req.auth!.id, period, tz, 100]),
     ]);
     return { period, ...sum, days, recent };
   });
@@ -102,6 +102,7 @@ export const serviceBoyRoutes: AppPlugin = async (app) => {
     schema: {
       ...base,
       summary: 'Go online / offline (Home screen switch)',
+      description: 'While offline the vendor and admins cannot give me new jobs. Jobs I already have stay with me.',
       body: StatusBody,
       response: { 200: ServiceBoyDto, ...errors(400, 401, 403, 404) },
     },

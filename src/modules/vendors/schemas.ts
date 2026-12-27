@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VendorBalanceDto } from '../payments/routes';
 import { uuid } from '../../schemas/common';
 
 // Validation messages are the app's own alert texts (auth/vendor-register.tsx, vendor/add-service-request.tsx).
@@ -53,9 +54,20 @@ export const LocationAddBody = z.object({
   state: z.string().trim().min(1).max(80),
   pincode: z.string().trim().max(12).optional(),
   coordinates: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
-  radius: z.number().positive().max(500).optional().describe('Service radius in km'),
+  radius: z.number().positive().max(500).optional().describe('Service radius in miles'),
 });
 export const LocationUpdateBody = z.object({ serviceRadius: z.number().positive().max(500).optional() });
+
+const OptionPrice = z.object({
+  field: z.string().trim().min(1).max(40).describe('Screen field, e.g. cleaningType, carType, size, extras'),
+  key: z.string().trim().min(1).max(40).describe('Option key within the field'),
+  price: z.number().min(0).max(100000).optional().describe('Price for this option (USD, or the multiplier). Omit to keep the standard price'),
+  enabled: z.boolean().optional().describe('false = not offered with this service. Extras are only offered with true'),
+});
+export const ServicePricingBody = z.object({
+  price: z.number().positive('Please enter a valid price.').max(100000).optional().describe('Price of the service (its cheapest option), USD'),
+  overrides: z.array(OptionPrice).max(100).default([]).describe('Only the options to change. An item without price and enabled goes back to the standard price'),
+});
 
 /** vendor "Add New Service" screen (vendor/add-service-request.tsx) */
 export const ServiceRequestBody = z.object({
@@ -65,6 +77,7 @@ export const ServiceRequestBody = z.object({
   price: z.number().positive('Please enter a valid price.').max(100000).describe('USD'),
   duration: z.number().int().positive('Please enter a valid duration.').max(1440).describe('Minutes'),
   areaIds: z.array(uuid).max(100).optional().describe("Must be among the vendor's own areas (GET /vendor/locations)"),
+  pricingOverrides: z.array(OptionPrice).max(100).optional().describe('Own prices for the booking options of this service; choices left out keep the standard price, extras left out are not offered'),
   locationIds: z.array(uuid).max(100).optional().describe('Alias of areaIds (the app calls areas locations)'),
 }).refine((b) => (b.areaIds ?? b.locationIds ?? []).length > 0, { message: 'Please select at least one service area.', path: ['areaIds'] });
 export const EarningsQuery = z.object({ period: z.enum(['today', 'week', 'month', 'all']).default('month').describe('week = the last 7 days, month = this calendar month') });
@@ -78,6 +91,7 @@ export const VendorEarningsDto = z.object({
   jobs: z.number(),
   pending: z.number().describe('Net not paid out yet'),
   days: z.array(EarningDay),
+  balance: VendorBalanceDto,
 });
 export const DocumentBody = z.object({
   url: z.string().url().max(500).describe('The `url` returned by POST /uploads'),

@@ -81,6 +81,10 @@ db/migrations/              numbered, idempotent SQL: tables, views, functions (
   012_app_fields.sql          extra fields / filters the screens read (category key, booking timestamps, vendor list, status groups ...)
   013_customer_actions_and_admin.sql  customer cancel / reschedule / review, vendor reviews, admin dashboard + booking controls, service edit / delete, settings
   014_earnings_notifications_chat.sql earnings, in-app notifications, booking chat, favourites, uploads, profile extras, vendor sign-up with a proposed area
+  019_service_extras_opt_in.sql  extras are offered with a service only when its vendor switched them on
+  020_home_banners.sql        up to 4 home page banners chosen by an admin; only the pictures in use are kept
+  021_service_boy_record.sql  offline service boys get no new jobs; their app shows the value of finished jobs as a record
+  018_area_force_delete.sql   admin can delete an area that is in use after confirming; its vendors are notified
 scripts/                    apply-sql.ts (migration runner), create-admin.ts, local-db.ts (embedded Postgres), gen-docs.ts (generated docs)
 docs/                       ARCHITECTURE, DESIGN, WORKFLOWS, UI_REQUIREMENTS, generated/ and ui-audit/ (index: docs/README.md)
 src/
@@ -128,7 +132,7 @@ Success responses are plain JSON; errors are always `{ message, code, errors? }`
 - **Vendor:** `POST /vendor/register` (public application form) · portal: profile, locations, services (list + on/off), service requests (create / list / resubmit), service boys
 - **Admin:** vendors (list, create with temp password, approve / reject / suspend / reactivate), vendor applications, service requests (approve / reject), categories, areas, service boys, customers
 
-Not built yet: pricing and quotes, bookings and the job flow, Stripe payments/wallet, chat, reviews, complaints, dashboards, uploads.
+Not built yet: wallet, complaints.
 
 ## How the vendor flow matches the app screens
 | Screen | API |
@@ -169,4 +173,4 @@ finds/creates a customer account. Google never links to vendor / serviceBoy / ad
 ## Deploy to Render
 New → Blueprint → `render.yaml` (native Node, no Docker). Apply `db/migrations/*.sql` to the Render database
 (`DATABASE_URL=<render url> npm run db:apply`), create the first admin with `admin:create`, then set `GOOGLE_CLIENT_IDS`,
-`APP_URL` (and `RESEND_API_KEY`) in the dashboard.
+`STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` (without them customers can only pay after the service) and `RESEND_API_KEY` (without it no email is sent; check it with `npm run mail:test -- you@example.com`) in the dashboard.

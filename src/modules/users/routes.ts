@@ -19,7 +19,7 @@ const PrefsBody = z.object({
   language: z.string().min(2).max(10).optional(),
 });
 const DeviceBody = z.object({
-  token: z.string().min(10).describe('Expo push token'),
+  token: z.string().max(200).regex(/^Expo(nent)?PushToken\[[^\]]+\]$/, 'Not an Expo push token').describe('Expo push token'),
   platform: z.enum(['ios', 'android', 'web']).optional(),
 });
 const MeDto = z.object({ user: UserDto });
@@ -63,5 +63,12 @@ export const userRoutes: AppPlugin = async (app) => {
   }, async (req) => {
     await scalar('fn_device_token_upsert', [req.auth!.id, req.body.token, req.body.platform ?? null]);
     return { message: 'Device registered' };
+  });
+
+  app.post('/me/device-tokens/remove', {
+    schema: { ...base, summary: 'Stop push notifications on this device (when logging out)', body: DeviceBody.pick({ token: true }), response: { 200: MessageBody, ...errors(400, 401) } },
+  }, async (req) => {
+    await scalar('fn_device_token_remove', [req.auth!.id, req.body.token]);
+    return { message: 'Device removed' };
   });
 };

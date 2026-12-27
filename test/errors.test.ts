@@ -26,7 +26,7 @@ describe('database problems are reported clearly', () => {
   after(async () => {
     await app?.close();
     await pool?.end().catch(() => undefined);
-    await Promise.race([pg.stop(), new Promise((resolve) => setTimeout(resolve, 20000))]);
+    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
     try {
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {

@@ -70,26 +70,27 @@ export const authRoutes: AppPlugin = async (app) => {
     config: limited,
     schema: {
       tags: ['Auth'],
-      summary: 'Request a password reset email',
-      description: 'Always returns 200, whether or not the email exists.',
+      summary: 'Email a customer a password reset code',
+      description: 'For customers only. Sends a 6-digit code that works for 10 minutes. Always returns 200, whether or not a customer has this email. At most one code a minute and five an hour are sent.',
       body: ForgotBody,
       response: { 200: MessageBody, ...errors(400, 429) },
     },
   }, async (req) => {
     await auth.forgotPassword(req.body.email);
-    return { message: 'If an account exists for this email, a reset link has been sent' };
+    return { message: 'If a customer account exists for this email, a reset code has been sent' };
   });
 
   app.post('/auth/reset-password', {
     config: limited,
     schema: {
       tags: ['Auth'],
-      summary: 'Set a new password using the emailed token',
+      summary: 'Set a new password using the emailed code',
+      description: 'A code works once and for at most 5 tries (400 INVALID_RESET_CODE). Signs out all sessions.',
       body: ResetBody,
       response: { 200: MessageBody, ...errors(400, 429) },
     },
   }, async (req) => {
-    await auth.resetPassword(req.body.token, req.body.password);
+    await auth.resetPassword(req.body.email, req.body.code, req.body.password);
     return { message: 'Password updated' };
   });
 

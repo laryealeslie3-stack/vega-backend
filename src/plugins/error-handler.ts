@@ -8,6 +8,13 @@ const VG_NAMES: Record<number, string> = { 400: 'BAD_REQUEST', 403: 'FORBIDDEN',
 
 // Connection / credential / availability problems with PostgreSQL (configuration, not a bug in the request)
 const DB_UNREACHABLE = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', '57P01', '57P03', '08001', '08006', '28000', '28P01', '3D000']);
+// What to tell the user when a unique constraint refuses a duplicate
+const DUPLICATE_MESSAGES: Record<string, string> = {
+  service_areas_name_city_state_key: 'This location already exists.',
+  categories_name_key: 'A category with this name already exists.',
+  uq_categories_slug: 'A category with this name already exists.',
+  promotions_code_key: 'This promo code already exists.',
+};
 const isProduction = env.NODE_ENV === 'production';
 
 export function registerErrorHandling(app: FastifyInstance) {
@@ -36,7 +43,7 @@ export function registerErrorHandling(app: FastifyInstance) {
       // PostgreSQL unique_violation raised by a DB function
       const emailTaken = String(err.constraint ?? '').includes('email');
       return reply.code(409).send({
-        message: emailTaken ? 'An account with this email already exists' : 'Resource already exists',
+        message: emailTaken ? 'An account with this email already exists' : DUPLICATE_MESSAGES[err.constraint] ?? 'This already exists.',
         code: emailTaken ? 'EMAIL_TAKEN' : 'CONFLICT',
       });
     }

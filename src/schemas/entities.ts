@@ -54,6 +54,9 @@ export const ServiceDto = z.object({
   totalBookings: z.number(), bookingsCount: z.number().optional().describe('= totalBookings'),
   rating: z.number(), totalReviews: z.number(),
   areaIds: z.array(uuid), createdAt: iso,
+  categoryKey: z.string().nullable().optional().describe('Booking flow of the category (home | car | office); null = fixed price, no options'),
+  startingPrice: z.number().optional().describe('Customer catalogue: the lowest price of the service for any choice of options (before fee and tax)'),
+  vendorIsOpen: z.boolean().optional().describe('false = the vendor is not accepting bookings right now'),
 });
 
 // ---- Vendors ----
@@ -141,6 +144,7 @@ export const ServiceRequestDto = z.object({
   status: z.enum(['pending', 'approved', 'rejected']),
   submittedAt: iso, reviewedAt: nstr, reviewedBy: nstr, rejectionReason: nstr, notes: nstr,
   serviceId: uuid.nullable().describe('The live service created on approval'),
+  pricingOverrides: z.record(z.string(), z.object({ value: z.number().optional(), enabled: z.boolean().optional() })).optional().describe("The vendor's own option prices, by rule key (e.g. cleaning_type.deep)"),
   areaCount: z.number().describe('Number of serviceable areas'),
   createdAt: iso.describe('= submittedAt'),
 });
@@ -153,6 +157,7 @@ export const ServiceBoyDto = z.object({
   completedJobsCount: z.number().optional().describe('= completedJobs'),
   completedOrders: z.number().optional().describe('= completedJobs (admin screen)'),
   assignedOrders: z.number().optional().describe('= assignedJobs (admin screen)'),
+  serviceArea: nstr.optional(), workingHours: nstr.optional(),
   createdAt: iso, joinedAt: iso,
 });
 export const ServiceBoyCreatedDto = ServiceBoyDto.extend({

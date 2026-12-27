@@ -5,6 +5,7 @@ import { bearer, errors, IdParams, offsetOf, PagingQuery } from '../../schemas/c
 import { JobDto } from '../../schemas/booking';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
+import { settlePayments } from '../payments/service';
 import { getSettings, toJob } from '../bookings/mapper';
 
 const StatusBody = z.object({
@@ -84,4 +85,12 @@ export const serviceBoyJobRoutes: AppPlugin = async (app) => {
   app.patch('/service-boy/jobs/:id/complete', {
     schema: { ...base, summary: 'Complete the job (in_progress → completed)', params: IdParams, body: CompleteBody, response: { 200: JobDto, ...errors(400, 401, 403, 404, 409) } },
   }, async (req) => job(await one('fn_service_boy_job_complete', [req.auth!.id, req.params.id, req.body?.signature ?? null, req.body?.notes ?? null])));
+
+  app.patch('/service-boy/jobs/:id/cash-received', {
+    schema: { ...base, summary: 'The customer paid this completed job in cash', params: IdParams, response: { 200: JobDto, ...errors(400, 401, 403, 404, 409) } },
+  }, async (req) => {
+    const row = await one('fn_booking_cash_received', [req.auth!.id, req.params.id, null]);
+    await settlePayments(req.params.id); // closes a card payment the customer had left open
+    return job(row);
+  });
 };

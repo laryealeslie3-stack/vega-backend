@@ -5,16 +5,17 @@ import { VendorPublicDto } from './entities';
 
 const iso = z.string().describe('ISO 8601 timestamp');
 
-export const BookingStatus = z.enum(['pending', 'confirmed', 'assigned', 'on_way', 'arrived', 'in_progress', 'completed', 'cancelled']);
+export const BookingStatus = z.enum(['payment_pending', 'pending', 'confirmed', 'assigned', 'on_way', 'arrived', 'in_progress', 'completed', 'cancelled'])
+  .describe('payment_pending = waiting for the card payment; only the customer sees it');
 
 export const QuoteLine = z.object({
-  kind: z.enum(['base', 'surcharge', 'extra', 'fee', 'tax']),
+  kind: z.enum(['base', 'surcharge', 'extra', 'discount', 'fee', 'tax']),
   label: z.string(),
-  amount: z.number().describe('USD'),
+  amount: z.number().describe('USD; negative for a discount'),
 });
 
 export const QuoteDto = z.object({
-  category: z.enum(['home', 'car', 'office']),
+  category: z.enum(['home', 'car', 'office', 'service']).describe('`service` = a vendor service with a fixed price and no options'),
   categoryId: uuid,
   categoryName: z.string(),
   currency: z.literal('USD'),
@@ -22,8 +23,10 @@ export const QuoteDto = z.object({
   serviceDetails: z.string(),
   servicePrice: z.number().describe('Price of the service before fee and tax'),
   platformFee: z.number(),
+  discount: z.number().describe('Taken off by a coupon, before tax'),
+  couponCode: z.string().optional(),
   tax: z.number(),
-  total: z.number().describe('What the customer pays, rounded to whole dollars'),
+  total: z.number().describe('What the customer pays, exact to the cent'),
   pricingVersion: z.number(),
   lines: z.array(QuoteLine),
 });
@@ -32,10 +35,12 @@ export const VendorOfferDto = VendorPublicDto.extend({
   quote: QuoteDto.describe("This vendor's own price for the chosen options (its overrides applied)"),
   name: z.string().describe('= businessName'),
   price: z.number().describe('= quote.servicePrice (before fee and tax; the screen adds the fee and tax itself)'),
-  discount: z.number().nullable().describe('Always null: there are no promotions yet'),
+  discount: z.number().nullable().describe('Always null: discounts come from coupons, see `POST /bookings/coupon`'),
   badge: z.string().nullable().describe('Top Rated (best rating with reviews) or Budget Friendly (cheapest of several)'),
   estimatedArrival: z.string().nullable().describe('Always null for now: arrival times need vendor locations; the screen shows its default'),
-  isAvailable: z.boolean(),
+  isAvailable: z.boolean().describe('false = busy at the requested `scheduledAt`'),
+  serviceId: uuid.optional().describe('The vendor service behind this price: send it when booking'),
+  serviceName: z.string().optional(),
 });
 
 export const QuoteResponse = z.object({
@@ -70,12 +75,21 @@ export const PricingDto = z.object({
   pricingVersion: z.number(),
   fields: z.array(z.object({
     field: z.string().describe('Key inside `selections`'),
-    kind: z.enum(['single', 'multiple']),
+    kind: z.enum(['single', 'multiple', 'count']),
     required: z.boolean(),
+    min: z.number().optional().describe('count fields (office restrooms)'),
+    max: z.number().optional().describe('count fields'),
+    includedCount: z.number().optional().describe('count fields: how many the price includes'),
+    extraPrice: z.number().optional().describe('count fields: USD for each one above includedCount'),
     options: z.array(PricingOption),
   })),
 });
 
+const NextSlotDto = z.object({ date: z.string().describe('YYYY-MM-DD'), slot: z.string(), startsAt: iso });
+export const SlotsDto = z.object({
+  slots: z.array(z.object({ slot: z.string().describe('Local time HH:mm'), startsAt: iso, available: z.boolean() })),
+  nextAvailable: z.array(NextSlotDto).describe('When the day has no free slot: the next free ones within two weeks'),
+});
 export const SlotDto = z.object({
   slot: z.string().describe('Local time HH:mm'),
   startsAt: iso,
@@ -86,6 +100,7 @@ export const BookingDto = z.object({
   id: uuid,
   bookingId: z.string().describe('Human readable id, e.g. VOP00000012'),
   code: z.string(),
+  serviceId: uuid.optional().describe('The vendor service that was booked; absent for a booking made from the category flow'),
   serviceName: z.string(),
   category: z.string().nullable(),
   categoryName: z.string().nullable().describe('= category (admin / web screens)'),
@@ -105,8 +120,11 @@ export const BookingDto = z.object({
   notes: z.string().optional().describe('= instructions'),
   selections: z.record(z.string(), z.unknown()),
   amount: z.number().describe('Total in USD'), totalAmount: z.number(), finalAmount: z.number().describe('= totalAmount'),
-  priceBreakdown: z.object({ servicePrice: z.number(), platformFee: z.number(), tax: z.number(), total: z.number() }),
-  paymentStatus: z.enum(['pending', 'paid', 'refunded']),
+  priceBreakdown: z.object({ servicePrice: z.number(), discount: z.number(), platformFee: z.number(), tax: z.number(), total: z.number() }),
+  couponCode: z.string().optional().describe('Vega pays for the discount; it does not lower what the vendor earns'),
+  paymentStatus: z.enum(['pending', 'paid', 'refunded']).describe('A cancelled booking that is still `paid` is being refunded'),
+  paymentMethod: z.enum(['card', 'after_service']).describe('What the customer chose when booking'),
+  paidWith: z.enum(['card', 'cash']).optional(),
   cancelReason: z.string().optional(),
   cancelledBy: z.string().optional(),
   createdAt: iso,
@@ -151,7 +169,43 @@ export const JobDto = z.object({
   coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
   scheduledAt: iso, scheduledDate: z.string(), scheduledTime: z.string(), instructions: z.string().optional(),
   status: JobStatus.describe('assigned = "New"; accepted after the service boy accepts'),
-  amount: z.number(), distanceKm: z.number().nullable(), distance: z.string().nullable().describe('e.g. "2.5 km"; needs a recent location update'),
+  amount: z.number().describe('Service price, without fee and tax'), paymentStatus: z.enum(['pending', 'paid', 'refunded']), paidWith: z.enum(['card', 'cash']).optional(),
+  amountToCollect: z.number().describe('What the customer still has to pay in total (with fee and tax); 0 when paid'),
+  distanceKm: z.number().nullable(), distance: z.string().nullable().describe('e.g. "2.5 km"; needs a recent location update'),
   acceptedAt: iso.optional(), startedAt: iso.optional(), completedAt: iso.optional(),
   createdAt: iso,
+});
+
+// ============================================
+// BOOKING FLOW STEPS (Dynamic step configuration)
+// ============================================
+export const FlowStepType = z.enum(['single-select', 'multi-field', 'multi-select', 'count']);
+
+export const FlowStepDto = z.object({
+  stepOrder: z.number().describe('1-based step number within the configuration steps'),
+  stepKey: z.string().describe('Unique key for routing: cleaning-type, home-size, extras'),
+  title: z.string().describe('Display title: Cleaning Type, Home Size'),
+  subtitle: z.string().nullable().describe('Optional subtitle'),
+  stepType: FlowStepType.describe('single-select: one option, multi-field: multiple fields on one screen, multi-select: extras'),
+  fields: z.array(z.string()).describe('Pricing field names from GET /pricing/{category}'),
+  isRequired: z.boolean(),
+  icon: z.string().nullable().describe('Ionicons icon name'),
+});
+
+export const FlowConfigDto = z.object({
+  category: z.enum(['home', 'car', 'office']),
+  categoryId: uuid,
+  categoryName: z.string(),
+  configSteps: z.number().describe('Number of configuration steps (before choose-cleaner)'),
+  totalSteps: z.number().describe('Total steps including choose-cleaner, schedule, confirmation'),
+  steps: z.array(FlowStepDto).describe('Configuration steps in order'),
+});
+
+export const FlowStepAdminDto = FlowStepDto.extend({
+  id: uuid,
+  categoryId: uuid,
+  categorySlug: z.string(),
+  isActive: z.boolean(),
+  createdAt: iso,
+  updatedAt: iso,
 });

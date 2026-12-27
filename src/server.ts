@@ -2,6 +2,8 @@ import { buildApp } from './app';
 import { env } from './config/env';
 import { DB_SCHEMA } from './config/schema';
 import { pool, rawQuery } from './db/pg';
+import { startPushes } from './modules/notifications/push';
+import { startPaymentCheck } from './modules/payments/service';
 
 // Stop at once, with a clear message, if the database is unreachable or the migrations were not applied
 async function checkDatabase() {
@@ -30,8 +32,13 @@ async function main() {
   const app = await buildApp();
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
 
+  const stopPaymentCheck = startPaymentCheck();
+  const stopPushes = startPushes();
+
   const shutdown = async () => {
+    stopPaymentCheck();
     await app.close();
+    await stopPushes();
     await pool.end();
     process.exit(0);
   };

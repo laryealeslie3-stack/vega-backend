@@ -5,7 +5,7 @@ import { bearer, errors, IdParams, offsetOf, PagingQuery, uuid } from '../../sch
 import type { AppPlugin } from '../../types/app';
 
 const NotificationDto = z.object({
-  id: uuid, type: z.string().describe('e.g. booking_new, booking_confirmed, job_assigned, vendor_application, chat_message'),
+  id: uuid, type: z.string().describe('e.g. booking_new, booking_placed, booking_confirmed, job_assigned, vendor_application, chat_message'),
   title: z.string(), message: z.string().nullable(), body: z.string().nullable().describe('= message'),
   data: z.record(z.string(), z.unknown()).describe('Ids to open the right screen, e.g. { bookingId, code }'),
   isRead: z.boolean(), readAt: z.string().nullable(), createdAt: z.string(),
@@ -13,7 +13,7 @@ const NotificationDto = z.object({
 const ListQuery = PagingQuery.extend({ unread: z.coerce.boolean().optional().describe('true = only unread') });
 
 const toNotification = (n: Record<string, any>) => {
-  const { userId: _u, ...rest } = n;
+  const { userId: _u, pushState: _s, pushAttempts: _t, pushAfter: _a, ...rest } = n;
   return { ...rest, message: n.body, isRead: n.readAt != null };
 };
 

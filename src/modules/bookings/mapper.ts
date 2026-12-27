@@ -2,6 +2,15 @@ import { rows } from '../../db/pg';
 
 type Row = Record<string, any>;
 
+/** The street with city, state and postal code, so whoever goes there can find it; nothing is said twice */
+function fullAddress(a: { city?: string; state?: string; pincode?: string } | null, line: string | null): string | null {
+  if (!line) return null;
+  // whole words: "NY" is not in "Albany"
+  const words = (text: string) => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const missing = (text?: string) => (text && !words(line).includes(words(text)) ? text : undefined);
+  return [line, missing(a?.city), [missing(a?.state), missing(a?.pincode)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+}
+
 export interface Settings {
   platformFee: number;
   taxRate: number;
@@ -28,6 +37,7 @@ export function toBooking(row: Row, tz: string) {
     id: row.id,
     bookingId: row.code,
     code: row.code,
+    serviceId: row.serviceId ?? undefined,
     serviceName: row.serviceName,
     category: row.categoryName,
     categoryName: row.categoryName,
@@ -45,7 +55,7 @@ export function toBooking(row: Row, tz: string) {
     scheduledAt: row.scheduledAt,
     scheduledDate: dateOf(row.scheduledAt, tz),
     scheduledTime: timeOf(row.scheduledAt, tz),
-    address: row.addressLine,
+    address: fullAddress(row.address, row.addressLine),
     addressDetails: row.address,
     city: row.address?.city ?? null,
     coordinates: row.latitude != null && row.longitude != null ? { lat: Number(row.latitude), lng: Number(row.longitude) } : undefined,
@@ -55,8 +65,11 @@ export function toBooking(row: Row, tz: string) {
     amount: row.total,
     totalAmount: row.total,
     finalAmount: row.total,
-    priceBreakdown: { servicePrice: row.subtotal, platformFee: row.platformFee, tax: row.tax, total: row.total },
+    priceBreakdown: { servicePrice: row.subtotal, discount: row.discount, platformFee: row.platformFee, tax: row.tax, total: row.total },
     paymentStatus: PAYMENT[row.paymentStatus] ?? 'pending',
+    paymentMethod: row.paymentMethod as 'card' | 'after_service',
+    couponCode: row.couponCode ?? undefined,
+    paidWith: (row.paidWith ?? undefined) as 'card' | 'cash' | undefined,
     cancelReason: row.cancelReason ?? undefined,
     cancelledBy: row.cancelledByRole ?? undefined,
     createdAt: row.createdAt,
@@ -100,7 +113,10 @@ export function toJob(row: Row, tz: string) {
     scheduledTime: b.scheduledTime,
     instructions: b.instructions,
     status: row.jobStatus,
-    amount: b.amount,
+    amount: b.priceBreakdown.servicePrice,
+    paymentStatus: b.paymentStatus,
+    paidWith: b.paidWith,
+    amountToCollect: b.paymentStatus === 'pending' && b.status !== 'cancelled' ? b.totalAmount : 0,
     distanceKm,
     distance: distanceKm == null ? null : `${distanceKm} km`,
     acceptedAt: row.serviceBoyAcceptedAt ?? undefined,

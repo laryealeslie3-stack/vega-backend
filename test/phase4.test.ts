@@ -58,13 +58,14 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
     const boy = await call('POST', '/vendor/service-boys', { name: 'Sam Boy', email: `boy-${stamp}@example.com`, phone: '5559990001' }, vendorToken);
     boyId = boy.json().id;
     boyToken = (await call('POST', '/auth/login', { email: `boy-${stamp}@example.com`, password: boy.json().temporaryPassword })).json().token;
+    await call('PATCH', '/service-boy/status', { isOnline: true }, boyToken);
     custA = (await call('POST', '/auth/register', { email: `a${stamp}@example.com`, password, name: 'Cathy Customer' })).json().token;
     custB = (await call('POST', '/auth/register', { email: `b${stamp}@example.com`, password, name: 'Bob B' })).json().token;
   });
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop(), new Promise((resolve) => setTimeout(resolve, 20000))]);
+    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
     try {
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -76,7 +77,7 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
   it('guests can compare prices without logging in; booking still needs a login', async () => {
     const q = await call('POST', '/bookings/quote', { category: 'home', selections });
     assert.equal(q.statusCode, 200, q.body);
-    assert.equal(q.json().quote.total, 211);
+    assert.equal(q.json().quote.total, 210.6);
     assert.equal(q.json().vendors.length, 1);
     const order = { category: 'home', selections, vendorId, scheduledAt: at('10:00'), address: { line: '1 Main St' } };
     assert.equal((await call('POST', '/bookings', order)).statusCode, 401);
@@ -97,7 +98,7 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
     const boyFeed = (await call('GET', '/notifications', undefined, boyToken)).json();
     assert.equal(boyFeed[0].type, 'job_assigned');
     const custTypes = (await call('GET', '/notifications', undefined, custA)).json().map((n: any) => n.type);
-    assert.deepEqual(custTypes.slice(0, 2), ['booking_assigned', 'booking_confirmed']); // newest first
+    assert.deepEqual(custTypes.slice(0, 3), ['booking_assigned', 'booking_confirmed', 'booking_placed']); // newest first
 
     const first = vendorFeed[0];
     const read = await call('PATCH', `/notifications/${first.id}/read`, {}, vendorToken);
@@ -147,11 +148,14 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
     assert.equal((await call('GET', '/vendor/earnings?period=today', undefined, vendorToken)).json().jobs, 1);
 
     const b = (await call('GET', '/service-boy/earnings', undefined, boyToken)).json(); // default: this month
-    assert.deepEqual([b.total, b.jobs, b.pending], [64.6, 1, 64.6]);
-    assert.equal(b.recent[0].amount, 64.6);
+    // the service boy sees the value of the finished jobs, whatever share is set
+    assert.deepEqual([b.total, b.jobs, b.recent.length], [190, 1, 1]);
+    assert.equal(b.recent[0].amount, 190);
+    assert.deepEqual(b.days, [{ day: new Date().toISOString().slice(0, 10), jobs: 1, amount: 190 }]);
+    assert.equal((await call('GET', '/service-boy/jobs/completed', undefined, boyToken)).json()[0].amount, 190);
     assert.equal(b.recent[0].serviceName, 'Standard Cleaning');
     const stats = (await call('GET', '/service-boy/stats', undefined, boyToken)).json();
-    assert.deepEqual([stats.todayEarnings, stats.weekEarnings, stats.monthEarnings, stats.todayCompleted], [64.6, 64.6, 64.6, 1]);
+    assert.deepEqual([stats.todayEarnings, stats.weekEarnings, stats.monthEarnings, stats.todayCompleted], [190, 190, 190, 1]);
 
     // a vendor commission set at approval beats the platform default for later bookings
     assert.equal((await call('GET', '/vendor/earnings?period=bogus', undefined, vendorToken)).statusCode, 400);
@@ -171,6 +175,48 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
     assert.deepEqual([stats.totalBookings, stats.completedBookings, stats.activeBookings, stats.favoriteVendors, stats.reviewsGiven], [1, 1, 0, 1, 0]);
     assert.equal((await call('DELETE', `/me/favorites/vendors/${vendorId}`, undefined, custA)).statusCode, 200);
     assert.equal((await call('GET', '/me/favorites/vendors', undefined, custA)).json().length, 0);
+  });
+
+  it('home banners: admin only, at most 4, never back to none, old pictures are not kept', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const body = (contentType: string, buf: Buffer) => ({ contentType, data: buf.toString('base64') });
+    const image = (b: { url: string }) => app.inject({ method: 'GET', url: new URL(b.url).pathname });
+    const stored = async () => (await pool.query('SELECT count(*)::int AS n FROM banners')).rows[0].n;
+    assert.deepEqual((await call('GET', '/banners')).json(), []);
+    assert.equal((await call('POST', '/admin/banners', body('image/png', png))).statusCode, 401);
+    assert.equal((await call('POST', '/admin/banners', body('image/png', png), custA)).statusCode, 403);
+    assert.equal((await call('POST', '/admin/banners', body('image/png', Buffer.from('<html>')), adminToken)).statusCode, 400);
+    assert.equal((await call('POST', '/admin/banners', body('image/svg+xml', png), adminToken)).statusCode, 400);
+    assert.equal((await call('POST', '/admin/banners', body('image/png', Buffer.concat([png, Buffer.alloc(3 * 1024 * 1024)])), adminToken)).json().code, 'FILE_TOO_LARGE');
+
+    const [first] = (await call('POST', '/admin/banners', body('image/png', png), adminToken)).json();
+    const shown = await image(first);
+    assert.deepEqual(shown.rawPayload, png);
+    assert.equal(shown.headers['content-type'], 'image/png');
+    assert.equal(shown.headers['cross-origin-resource-policy'], 'cross-origin');
+    const last = await call('DELETE', `/admin/banners/${first.id}`, undefined, adminToken);
+    assert.equal(last.statusCode, 409);
+    assert.match(last.json().message, /At least one banner/);
+
+    // five at the same moment: only three more fit
+    const added = await Promise.all(Array.from({ length: 5 }, () => call('POST', '/admin/banners', body('image/png', png), adminToken)));
+    assert.deepEqual(added.map((r) => r.statusCode).sort(), [201, 201, 201, 409, 409]);
+    assert.equal(await stored(), 4);
+
+    // a change keeps the place, and the old picture is gone
+    const changed = (await call('PUT', `/admin/banners/${first.id}`, body('image/jpeg', jpeg), adminToken)).json();
+    assert.equal(changed.length, 4);
+    assert.notEqual(changed[0].id, first.id);
+    assert.deepEqual((await image(changed[0])).rawPayload, jpeg);
+    assert.equal((await image(first)).statusCode, 404);
+    assert.equal(await stored(), 4);
+    assert.equal((await call('PUT', `/admin/banners/${first.id}`, body('image/jpeg', jpeg), adminToken)).statusCode, 404);
+
+    assert.equal((await call('DELETE', `/admin/banners/${changed[0].id}`, undefined, adminToken)).json().length, 3);
+    assert.equal((await image(changed[0])).statusCode, 404);
+    assert.equal(await stored(), 3);
+    assert.deepEqual((await call('GET', '/banners')).json().map((b: any) => b.id), changed.slice(1).map((b: any) => b.id));
   });
 
   it('uploads: base64 in, public url out; avatar and vendor documents use it', async () => {

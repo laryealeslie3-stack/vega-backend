@@ -69,7 +69,7 @@ describe('service boy portal basics', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop(), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
+    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
     try {
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {

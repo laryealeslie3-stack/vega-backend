@@ -62,13 +62,14 @@ export const adminCatalogRoutes: AppPlugin = async (app) => {
   app.delete('/admin/areas/:id', {
     schema: {
       ...base,
-      summary: 'Delete a service area (only if nothing uses it)',
-      description: 'Returns 409 when vendors or services still use the area; deactivate it with `PATCH /admin/areas/{id}/toggle` instead.',
+      summary: 'Delete a service area',
+      description: 'Returns 409 when vendors or services still use the area; deactivate it with `PATCH /admin/areas/{id}/toggle` instead, or send `force=true` to delete it anyway: it is removed from those vendors and services, and the vendors are notified.',
       params: IdParams,
+      querystring: z.object({ force: z.enum(['true', 'false']).default('false').describe('Delete it even when it is in use') }),
       response: { 200: MessageBody, ...errors(400, 401, 403, 404, 409) },
     },
   }, async (req) => {
-    await scalar('fn_area_delete', [req.params.id, req.auth!.id]);
+    await scalar('fn_area_delete', [req.params.id, req.auth!.id, req.query.force === 'true']);
     return { message: 'Area deleted' };
   });
 

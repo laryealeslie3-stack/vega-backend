@@ -11,9 +11,15 @@ const schema = z.object({
   CORS_ORIGINS: z.string().default('*'),
   DOCS_ENABLED: z.enum(['true', 'false']).default('true'), // Swagger UI at /docs
   GOOGLE_CLIENT_IDS: z.string().default(''),
-  APP_URL: z.string().default('https://vegaoperation.com'),
+  APP_URL: z.string().default('https://vegastrategicsolutions.com'),
+  ADDRESS_SEARCH_URL: z.string().default('https://photon.komoot.io/api/'),
+  EXPO_PUSH_URL: z.string().default('https://exp.host/--/api/v2/push'),
+  EXPO_ACCESS_TOKEN: z.string().optional(), // only with "enhanced push security" on in the Expo account
   RESEND_API_KEY: z.string().optional(),
-  MAIL_FROM: z.string().default('Vega <no-reply@vegaoperation.com>'),
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_PUBLISHABLE_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  MAIL_FROM: z.string().default('Vega <noreply@mail.vegastrategicsolutions.com>'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -24,6 +30,9 @@ if (!parsed.success) {
 
 export const env = {
   ...parsed.data,
+  // Automated tests must never send real emails or use the real Stripe account, even with the keys in .env
+  STRIPE_SECRET_KEY: parsed.data.NODE_ENV === 'test' ? undefined : parsed.data.STRIPE_SECRET_KEY,
+  RESEND_API_KEY: parsed.data.NODE_ENV === 'test' ? undefined : parsed.data.RESEND_API_KEY,
   docsEnabled: parsed.data.DOCS_ENABLED === 'true',
   googleClientIds: parsed.data.GOOGLE_CLIENT_IDS.split(',')
     .map((s) => s.trim())

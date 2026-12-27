@@ -1,7 +1,29 @@
 # API endpoint catalogue
 
 > Generated from the live OpenAPI spec by `npm run docs:gen` — do not edit by hand.
-> 154 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+> 186 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+
+## Coupons
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/coupons` | Public | Coupons shown to everyone |
+| `GET` | `/api/v1/me/coupons` | Bearer | Coupons I can still use |
+
+## Payments
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `POST` | `/api/v1/bookings/{id}/pay` | Bearer | Pay my booking by card |
+| `POST` | `/api/v1/bookings/{id}/payment/check` | Bearer | Ask Stripe whether my booking is paid, and return the booking |
+| `GET` | `/api/v1/payments/config` | Public | Can customers pay by card? |
+| `POST` | `/api/v1/payments/webhook` | Public | Messages from Stripe |
+
+## Places
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/places/search` | Public | Address suggestions while typing |
 
 ## Notifications
 
@@ -27,10 +49,39 @@
 | `POST` | `/api/v1/uploads` | Bearer | Upload an image or PDF |
 | `DELETE` | `/api/v1/uploads/{id}` | Bearer | Delete one of my uploads |
 
+## Admin: Payments
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/vendor-balances` | Bearer | What Vega owes each vendor, or the vendor owes Vega |
+| `POST` | `/api/v1/admin/vendors/{id}/settle` | Bearer | Record that the balance with a vendor was paid |
+
+## Admin: Coupons
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/coupons` | Bearer | All coupons and how often they were used |
+| `POST` | `/api/v1/admin/coupons` | Bearer | Add a coupon |
+| `DELETE` | `/api/v1/admin/coupons/{id}` | Bearer | Delete a coupon |
+| `PUT` | `/api/v1/admin/coupons/{id}` | Bearer | Change a coupon |
+
+## Admin: Flow Steps
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/flow-steps/{category}` | Bearer | Get booking flow configuration for a category |
+| `POST` | `/api/v1/admin/flow-steps/{category}` | Bearer | Add a new booking flow step |
+| `PUT` | `/api/v1/admin/flow-steps/{category}/reorder` | Bearer | Reorder booking flow steps |
+| `DELETE` | `/api/v1/admin/flow-steps/{id}` | Bearer | Delete a booking flow step |
+| `PATCH` | `/api/v1/admin/flow-steps/{id}` | Bearer | Update a booking flow step |
+
 ## Admin: Settings
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| `POST` | `/api/v1/admin/banners` | Bearer | Add a home page banner (at most 4) |
+| `DELETE` | `/api/v1/admin/banners/{id}` | Bearer | Delete a banner and its picture |
+| `PUT` | `/api/v1/admin/banners/{id}` | Bearer | Change the picture of a banner |
 | `GET` | `/api/v1/admin/dashboard/stats` | Bearer | Home screen figures (totals, today, last 7 days, revenue, growth) |
 | `GET` | `/api/v1/admin/settings` | Bearer | Platform settings |
 | `PUT` | `/api/v1/admin/settings` | Bearer | Update platform settings (send only what changes) |
@@ -42,13 +93,13 @@ Register, login (email + Google), token refresh, password reset
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `POST` | `/api/v1/auth/change-password` | Bearer | Change password (signs out all sessions) |
-| `POST` | `/api/v1/auth/forgot-password` | Public | Request a password reset email |
+| `POST` | `/api/v1/auth/forgot-password` | Public | Email a customer a password reset code |
 | `POST` | `/api/v1/auth/google` | Public | Log in with Google (customers) |
 | `POST` | `/api/v1/auth/login` | Public | Log in with email and password |
 | `POST` | `/api/v1/auth/logout` | Public | Log out (revokes the refresh-token session) |
 | `POST` | `/api/v1/auth/refresh` | Public | Exchange a refresh token for a new session |
 | `POST` | `/api/v1/auth/register` | Public | Register a customer account |
-| `POST` | `/api/v1/auth/reset-password` | Public | Set a new password using the emailed token |
+| `POST` | `/api/v1/auth/reset-password` | Public | Set a new password using the emailed code |
 
 ## Me
 
@@ -59,6 +110,7 @@ Current user profile, preferences and push tokens
 | `GET` | `/api/v1/me` | Bearer | Current user |
 | `PUT` | `/api/v1/me` | Bearer | Update profile |
 | `POST` | `/api/v1/me/device-tokens` | Bearer | Register a push-notification device token |
+| `POST` | `/api/v1/me/device-tokens/remove` | Bearer | Stop push notifications on this device (when logging out) |
 | `PUT` | `/api/v1/me/preferences` | Bearer | Update notification preferences |
 
 ## Catalog
@@ -68,6 +120,8 @@ Public browsing for customers: categories, areas, services, vendors
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | `GET` | `/api/v1/areas` | Public | List active service areas |
+| `GET` | `/api/v1/banners` | Public | Banners of the customer home page, in order |
+| `GET` | `/api/v1/banners/{id}/image` | Public | Picture of a banner |
 | `GET` | `/api/v1/categories` | Public | List active categories |
 | `GET` | `/api/v1/services` | Public | Search services |
 | `GET` | `/api/v1/services/{id}` | Public | Service details |
@@ -99,14 +153,18 @@ Customer booking flow: prices, slots, quote, place and view bookings
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| `GET` | `/api/v1/availability` | Public | Time slots of a day for a service, or for a category at a location |
 | `GET` | `/api/v1/bookings` | Bearer | My bookings (Upcoming / Previous tabs) |
 | `POST` | `/api/v1/bookings` | Bearer | Place a booking |
 | `GET` | `/api/v1/bookings/{id}` | Bearer | Booking details |
 | `PATCH` | `/api/v1/bookings/{id}/cancel` | Bearer | Cancel my booking |
 | `PATCH` | `/api/v1/bookings/{id}/reschedule` | Bearer | Move my booking to another time slot |
 | `POST` | `/api/v1/bookings/{id}/review` | Bearer | Rate a completed booking |
+| `POST` | `/api/v1/bookings/coupon` | Bearer | The price of a booking with a coupon |
 | `POST` | `/api/v1/bookings/quote` | Public | Price a booking and list the vendors that can do it |
 | `GET` | `/api/v1/pricing/{category}` | Public | Options and prices for a booking flow (home / car / office) |
+| `GET` | `/api/v1/pricing/{category}/flow` | Public | Booking flow steps configuration for a category |
+| `GET` | `/api/v1/services/{id}/pricing` | Public | A vendor service's own options and prices |
 | `GET` | `/api/v1/vendors/{id}/availability` | Public | Time slots of a vendor for a day (schedule screen) |
 | `GET` | `/api/v1/vendors/{id}/pricing/{category}` | Public | A vendor's own options, prices and descriptions for a category |
 | `GET` | `/api/v1/vendors/{id}/reviews` | Public | A vendor's reviews |
@@ -134,6 +192,7 @@ Vendor Bookings screen: list, accept, reject, assign service boy
 | `PATCH` | `/api/v1/vendor/bookings/{id}/accept` | Bearer | Accept a pending booking (pending → confirmed) |
 | `PATCH` | `/api/v1/vendor/bookings/{id}/assign` | Bearer | Assign a service boy (confirmed → assigned) |
 | `GET` | `/api/v1/vendor/bookings/{id}/assignable-service-boys` | Bearer | Service boys for the Assign dialog, marked available or busy |
+| `PATCH` | `/api/v1/vendor/bookings/{id}/cash-received` | Bearer | The customer paid this completed booking in cash |
 | `PATCH` | `/api/v1/vendor/bookings/{id}/reject` | Bearer | Reject a pending booking |
 | `GET` | `/api/v1/vendor/bookings/counts` | Bearer | Counts for the filter chips (All / Pending / Confirmed / ...) |
 
@@ -171,6 +230,8 @@ Vendor registration and the vendor portal (profile, locations, services, service
 | `GET` | `/api/v1/vendor/services` | Bearer | List my live services |
 | `DELETE` | `/api/v1/vendor/services/{id}` | Bearer | Delete a service (only when it has no bookings) |
 | `PUT` | `/api/v1/vendor/services/{id}` | Bearer | Edit a live service (name, description, price, duration, areas) |
+| `GET` | `/api/v1/vendor/services/{id}/pricing` | Bearer | Option prices of one of my services |
+| `PUT` | `/api/v1/vendor/services/{id}/pricing` | Bearer | Change the price and the option prices of one of my services |
 | `PATCH` | `/api/v1/vendor/services/{id}/toggle` | Bearer | Switch a service on / off |
 | `GET` | `/api/v1/vendor/stats` | Bearer | Stat cards of the Home screen |
 | `PATCH` | `/api/v1/vendor/store-status` | Bearer | Open / close the store (the Home screen switch) |
@@ -181,9 +242,10 @@ Service-boy portal: profile, online switch, location, jobs
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| `GET` | `/api/v1/service-boy/earnings` | Bearer | My earnings (Earnings screen) |
+| `GET` | `/api/v1/service-boy/earnings` | Bearer | My finished jobs and their value (Earnings screen) |
 | `GET` | `/api/v1/service-boy/jobs/{id}` | Bearer | Job details |
 | `PATCH` | `/api/v1/service-boy/jobs/{id}/accept` | Bearer | Accept a new job (button: Accept) |
+| `PATCH` | `/api/v1/service-boy/jobs/{id}/cash-received` | Bearer | The customer paid this completed job in cash |
 | `PATCH` | `/api/v1/service-boy/jobs/{id}/complete` | Bearer | Complete the job (in_progress → completed) |
 | `PATCH` | `/api/v1/service-boy/jobs/{id}/decline` | Bearer | Decline a new job (button: Decline) |
 | `PATCH` | `/api/v1/service-boy/jobs/{id}/start` | Bearer | Start the job (arrived → in_progress) |
@@ -224,7 +286,7 @@ Categories, service areas and service approvals
 |---|---|---|---|
 | `GET` | `/api/v1/admin/areas` | Bearer | List all service areas |
 | `POST` | `/api/v1/admin/areas` | Bearer | Create a service area |
-| `DELETE` | `/api/v1/admin/areas/{id}` | Bearer | Delete a service area (only if nothing uses it) |
+| `DELETE` | `/api/v1/admin/areas/{id}` | Bearer | Delete a service area |
 | `PUT` | `/api/v1/admin/areas/{id}` | Bearer | Update a service area |
 | `PATCH` | `/api/v1/admin/areas/{id}/toggle` | Bearer | Activate / deactivate a service area |
 | `GET` | `/api/v1/admin/categories` | Bearer | List all categories (including inactive) |

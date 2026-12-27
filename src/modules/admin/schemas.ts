@@ -52,7 +52,7 @@ export const AreaBody = z.object({
   state: z.string().trim().min(1).max(80),
   pincode: z.string().trim().max(12).optional(),
   coordinates: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
-  radius: z.number().positive().max(500).optional().describe('km'),
+  radius: z.number().positive().max(500).optional().describe('Service radius in miles'),
 });
 
 export const AdminServicesQuery = z.object({

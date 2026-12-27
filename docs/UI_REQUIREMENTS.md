@@ -127,7 +127,7 @@ Reachability facts: `profile` and `services` screens have **no link** to them; `
 | V18 | Service locations (areas served) — no screen, but api.ts defines it | `/vendor/locations` | ✅ (API only) |
 | V19 | Reviews list, Reports (quick links go nowhere) | — | ❓ |
 | V21 | **Vendor sets its own prices / descriptions / included lists / durations**, or switches an option off | `GET /vendor/pricing/{category}`, `PUT/DELETE /vendor/pricing/{category}/{key}` | ⚠️ API done; **no vendor screen exists** for it (the profile menu has no item) |
-| V20 | Notification counts: tab badge / pending alert = `pendingBookings` (in the dashboard); push notifications | — | ⚠️ counts done; push sending not built |
+| V20 | Notification counts: tab badge / pending alert = `pendingBookings` (in the dashboard); push notifications | — | ⚠️ counts done; push built |
 
 ---
 
@@ -199,7 +199,7 @@ Reachability facts: `profile` and `services` screens have **no link** to them; `
 |---|---|---|
 | X1 | Swagger / OpenAPI docs at `/docs` | ✅ |
 | X2 | Database migrations + stored functions, tests, Render config | ✅ |
-| X3 | Push notifications (Expo push) — device tokens stored | ⚠️ tokens stored; sending not built |
+| X3 | Push notifications (Expo push) — device tokens stored | ✔ sent through Expo (`src/modules/notifications/push.ts`) |
 | X4 | Email sending (temp passwords, reset links, rejection reasons) | ⚠️ Resend or console log; templates basic |
 | X5 | SMS (booking confirmation) | ⏳ |
 | X6 | File upload (vendor documents, service-boy photos, signature, avatars) — UI sends URL strings, there is no upload endpoint | ⏳ |
@@ -247,4 +247,4 @@ I have **not** built anything that depends on these. Each lists exactly what the
 3. **Bookings core** (needs D2, D3, D6): pricing engine → quote → availability → create booking → vendor accept/assign → service-boy job flow → customer "My Bookings".
 4. **Admin**: dashboard (D8), bookings list, notifications.
 5. **Customer account**: addresses, wallet/payments (D4), offers, notifications, chat (realtime).
-6. **Infra**: push sending, SMS, file upload, Socket.IO.
+6. **Infra**: SMS, file upload, Socket.IO.

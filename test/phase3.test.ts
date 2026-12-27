@@ -74,6 +74,7 @@ describe('phase 3: customer actions, reviews, admin controls', () => {
     for (const n of [1, 2]) {
       const boy = await call('POST', '/vendor/service-boys', { name: `Boy ${n}`, email: `boy${n}-${stamp}@example.com`, phone: `55599900${n}0` }, vendorToken);
       const login = await call('POST', '/auth/login', { email: `boy${n}-${stamp}@example.com`, password: boy.json().temporaryPassword });
+      await call('PATCH', '/service-boy/status', { isOnline: true }, login.json().token);
       if (n === 1) { boy1Id = boy.json().id; boy1Token = login.json().token; } else boy2Id = boy.json().id;
     }
     custA = (await call('POST', '/auth/register', { email: `a${stamp}@example.com`, password, name: 'Cathy Customer', phone: '5550001111' })).json().token;
@@ -82,7 +83,7 @@ describe('phase 3: customer actions, reviews, admin controls', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop(), new Promise((resolve) => setTimeout(resolve, 20000))]);
+    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
     try {
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -161,9 +162,9 @@ describe('phase 3: customer actions, reviews, admin controls', () => {
     assert.equal(s.activeVendors, 2);
     assert.equal(s.totalCustomers, 2);
     assert.equal(s.completedBookings, 1);
-    assert.equal(s.totalRevenue, 211);
-    assert.equal(s.todayRevenue, 211);
-    assert.equal(s.monthlyRevenue, 211);
+    assert.equal(s.totalRevenue, 210.6);
+    assert.equal(s.todayRevenue, 210.6);
+    assert.equal(s.monthlyRevenue, 210.6);
     assert.ok(s.totalBookings >= 5);
     assert.equal(s.revenueGrowthWeek, null); // nothing in the week before to compare with
     assert.equal((await call('GET', '/admin/dashboard/stats', undefined, custA)).statusCode, 403);

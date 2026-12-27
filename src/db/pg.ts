@@ -5,6 +5,8 @@ import { DB_SCHEMA } from '../config/schema';
 // numeric -> number, bigint -> number (money and counts are well within safe range)
 types.setTypeParser(1700, (v) => parseFloat(v));
 types.setTypeParser(20, (v) => parseInt(v, 10));
+// date -> 'YYYY-MM-DD'; a Date object would become midnight of the server's time zone, often the day before
+types.setTypeParser(1082, (v) => v);
 
 // Every Vega object lives in the `vega` schema. Function bodies resolve table names through the search path.
 // Note: Neon pooled connections don't support startup parameters, so we set search_path via pool event instead.

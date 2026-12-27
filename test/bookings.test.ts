@@ -76,6 +76,7 @@ describe('bookings core', () => {
     for (const n of [1, 2]) {
       const boy = await call('POST', '/vendor/service-boys', { name: `Boy ${n}`, email: `boy${n}-${stamp}@example.com`, phone: `55599900${n}0` }, vendorToken);
       const login = await call('POST', '/auth/login', { email: `boy${n}-${stamp}@example.com`, password: boy.json().temporaryPassword });
+      await call('PATCH', '/service-boy/status', { isOnline: true }, login.json().token);
       if (n === 1) { boy1Id = boy.json().id; boy1Token = login.json().token; } else { boy2Id = boy.json().id; boy2Token = login.json().token; }
     }
     custA = (await call('POST', '/auth/register', { email: `a${stamp}@example.com`, password, name: 'Customer A', phone: '5550001111' })).json().token;
@@ -84,7 +85,7 @@ describe('bookings core', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop(), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
+    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
     try {
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -115,7 +116,7 @@ describe('bookings core', () => {
     const std = (await q(home)).json();
     assert.equal(std.quote.servicePrice, 190);
     assert.equal(std.quote.tax, 15.6);
-    assert.equal(std.quote.total, 211);
+    assert.equal(std.quote.total, 210.6);
     assert.equal(std.quote.serviceName, 'Standard Cleaning');
     assert.deepEqual(std.quote.lines.map((l: any) => l.kind), ['base', 'fee', 'tax']);
     assert.equal(std.vendors.length, 1);
@@ -130,13 +131,13 @@ describe('bookings core', () => {
     const deep = (await q({ category: 'home', selections: { cleaningType: 'deep', bedrooms: '2', bathrooms: '2', footage: 'large', extras: ['oven'] } })).json();
     assert.equal(deep.quote.servicePrice, 438);
     assert.equal(deep.quote.tax, 35.44);
-    assert.equal(deep.quote.total, 478);
+    assert.equal(deep.quote.total, 478.44);
     assert.equal(deep.quote.serviceDetails, '2 Bedrooms, 2 Bathrooms, Large (2,500 - 4,000 sq. ft.) • Extras: Inside Oven');
 
     // car (as the screens): Full Cleaning $79 x SUV 1.35 = 106.65 -> 107; + $5 fee, 8% tax = 120.96 -> 121
     const car = (await q({ category: 'car', selections: { carType: 'suv', serviceType: 'full', extras: [] } })).json();
     assert.equal(car.quote.servicePrice, 107);
-    assert.equal(car.quote.total, 121);
+    assert.equal(car.quote.total, 120.96);
     assert.equal(car.vendors.length, 0); // no vendor offers Car Cleaning
 
     assert.equal((await q({ category: 'office', selections: { size: 'enterprise', serviceType: 'standard', extras: [] } })).json().code, 'QUOTE_REQUIRED');
@@ -164,18 +165,18 @@ describe('bookings core', () => {
     const b = r.json();
     assert.match(b.bookingId, /^VOP\d{8}$/);
     assert.equal(b.status, 'pending');
-    assert.equal(b.amount, 211);
+    assert.equal(b.amount, 210.6);
     assert.equal(b.paymentStatus, 'pending');
     assert.equal(b.scheduledDate, day);
     assert.equal(b.scheduledTime, '10:00 AM');
-    assert.equal(b.address, '123 Main St, Apt 4B');
+    assert.equal(b.address, '123 Main St, Apt 4B, New York, NY'); // complete, for whoever goes there
     assert.equal(b.vendorName, 'Sparkle');
     assert.equal(b.serviceBoyName, undefined);
     assert.equal(b.categoryName, 'Home Cleaning');
-    assert.equal(b.finalAmount, 211);
+    assert.equal(b.finalAmount, 210.6);
     assert.equal(b.city, 'New York');
     assert.equal(b.notes, b.instructions);
-    assert.deepEqual(b.priceBreakdown, { servicePrice: 190, platformFee: 5, tax: 15.6, total: 211 });
+    assert.deepEqual(b.priceBreakdown, { servicePrice: 190, discount: 0, platformFee: 5, tax: 15.6, total: 210.6 });
     b1 = b.id;
     // a retry with the same Idempotency-Key does not create a second booking
     const again = await call('POST', '/bookings', order('10:00'), custA, { 'idempotency-key': `k-${stamp}` });
@@ -247,6 +248,13 @@ describe('bookings core', () => {
     const busy = await call('PATCH', `/vendor/bookings/${b2}/assign`, { serviceBoyId: boy1Id }, vendorToken);
     assert.equal(busy.statusCode, 409);
     assert.equal(busy.json().message, 'This service boy is busy at that time');
+    // offline = no new jobs, from the vendor or an admin
+    await call('PATCH', '/service-boy/status', { isOnline: false }, boy2Token);
+    const offline = await call('PATCH', `/vendor/bookings/${b2}/assign`, { serviceBoyId: boy2Id }, vendorToken);
+    assert.equal(offline.statusCode, 409);
+    assert.match(offline.json().message, /offline/);
+    assert.match((await call('PATCH', `/admin/bookings/${b2}/reassign`, { serviceBoyId: boy2Id }, adminToken)).json().message, /offline/);
+    await call('PATCH', '/service-boy/status', { isOnline: true }, boy2Token);
     assert.equal((await call('PATCH', `/vendor/bookings/${b2}/assign`, { serviceBoyId: '11111111-1111-4111-8111-111111111111' }, vendorToken)).statusCode, 404);
     assert.equal((await call('PATCH', `/vendor/bookings/${b2}/assign`, { serviceBoyId: boy2Id }, vendorToken)).json().status, 'assigned');
   });
@@ -257,7 +265,7 @@ describe('bookings core', () => {
     assert.equal(active[0].status, 'assigned'); // shown as "New"
     assert.equal(active[0].customerName, 'Customer A');
     assert.equal(active[0].scheduledTime, '10:00 AM');
-    assert.equal(active[0].amount, 211);
+    assert.equal(active[0].amount, 190);
     assert.equal(active[0].category, 'Home Cleaning');
     assert.equal(active[0].city, 'New York');
     assert.equal(active[0].distance, null); // no location sent yet
@@ -341,7 +349,7 @@ describe('bookings core', () => {
   it('the vendor dashboard figures use real data (completed bookings and revenue)', async () => {
     const v = (await call('GET', '/vendor/profile', undefined, vendorToken)).json();
     assert.equal(v.totalBookings, 4);
-    assert.equal(v.totalRevenue, 211);
+    assert.equal(v.totalRevenue, 210.6);
     assert.equal(v.totalServiceBoys, 2);
   });
 
@@ -355,15 +363,15 @@ describe('bookings core', () => {
     assert.equal(d.totalLocations, 1);
     assert.equal(d.totalServices, 0); // live services come from approved service requests
     assert.equal(d.todayBookings, 0); // the test bookings are tomorrow or later
-    assert.equal(d.todayRevenue, 211); // b1 was completed just now
-    assert.equal(d.weekRevenue, 211);
-    assert.equal(d.totalRevenue, 211);
+    assert.equal(d.todayRevenue, 210.6); // b1 was completed just now
+    assert.equal(d.weekRevenue, 210.6);
+    assert.equal(d.totalRevenue, 210.6);
     assert.equal(d.averageRating, 0);
     assert.equal(d.recentBookings.length, 4);
     assert.equal(d.recentBookings[0].status, 'cancelled'); // newest first
     const stats = (await call('GET', '/vendor/stats', undefined, vendorToken)).json();
     assert.equal(stats.recentBookings, undefined);
-    assert.equal(stats.totalRevenue, 211);
+    assert.equal(stats.totalRevenue, 210.6);
     assert.equal((await call('GET', '/vendor/stats')).statusCode, 401);
     assert.equal((await call('GET', '/vendor/stats', undefined, custA)).statusCode, 403);
   });

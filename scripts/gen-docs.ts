@@ -16,14 +16,14 @@ const OUT = path.resolve(process.cwd(), 'docs', 'generated');
 const GROUPS: Record<string, string[]> = {
   'Identity and customer data': ['users', 'refresh_tokens', 'password_resets', 'device_tokens', 'addresses', 'quote_requests'],
   'Vendors, catalogue and team': ['vendors', 'vendor_documents', 'vendor_categories', 'vendor_areas', 'service_areas', 'categories', 'services', 'service_area_map', 'service_requests', 'service_boys', 'vendor_availability', 'vendor_time_off'],
-  'Pricing and settings': ['pricing_rules', 'vendor_pricing_overrides', 'platform_settings', 'promotions', 'promo_redemptions'],
+  'Pricing and settings': ['pricing_rules', 'vendor_pricing_overrides', 'platform_settings', 'banners', 'promotions', 'promo_redemptions'],
   'Bookings': ['bookings', 'booking_items', 'booking_events', 'job_media', 'job_notes', 'job_issues', 'reviews'],
   'Money, communication and audit (mostly reserved)': ['wallets', 'wallet_transactions', 'payments', 'payouts', 'earnings', 'stripe_events', 'conversations', 'messages', 'complaints', 'notifications', 'admin_audit_log'],
 };
 const IN_USE = new Set([
   'users', 'refresh_tokens', 'password_resets', 'device_tokens', 'addresses', 'quote_requests', 'vendors', 'vendor_categories', 'vendor_areas',
   'service_areas', 'categories', 'services', 'service_area_map', 'service_requests', 'service_boys', 'pricing_rules', 'vendor_pricing_overrides',
-  'platform_settings', 'bookings', 'booking_items', 'booking_events', 'job_notes', 'admin_audit_log', 'schema_migrations',
+  'platform_settings', 'banners', 'bookings', 'booking_items', 'booking_events', 'job_notes', 'admin_audit_log', 'schema_migrations',
 ]);
 
 const mermaidType = (t: string) => t.replace(/[^a-zA-Z0-9_]/g, '_').replace(/_+$/, '') || 'text';
@@ -193,7 +193,7 @@ async function database() {
   const views = (await c.query(`SELECT table_name FROM information_schema.views WHERE table_schema='${DB_SCHEMA}' AND table_name LIKE 'v\\_%' ORDER BY 1`)).rows.map((r) => r.table_name as string);
   const migrations = (await c.query(`SELECT version FROM ${DB_SCHEMA}.schema_migrations ORDER BY version`)).rows.map((r) => r.version as string);
   await c.end();
-  await Promise.race([pg.stop(), new Promise((r) => setTimeout(r, 20000))]);
+  await Promise.race([pg.stop().catch(() => undefined), new Promise((r) => setTimeout(r, 20000))]);
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
   } catch {

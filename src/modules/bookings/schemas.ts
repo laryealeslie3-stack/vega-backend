@@ -28,10 +28,22 @@ const OfficeSelections = z.object({
 
 export const CategorySlug = z.enum(['home', 'car', 'office']);
 
+const serviceId = uuid.optional().describe('Book this vendor service (GET /services): its own name and prices, and only its vendor');
+// A service in a category without a booking flow: fixed price, nothing to choose
+const FixedService = { category: z.literal('service'), serviceId: uuid, selections: z.object({}).default({}) };
+
+const LatLng = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) });
+const quoteFields = {
+  areaId: uuid.optional(),
+  location: LatLng.optional().describe('Where the service is wanted: only vendors with a live service there are returned, each with its own best-priced one (`serviceId`)'),
+  scheduledAt: z.iso.datetime({ offset: true }).optional().describe('Chosen slot: vendors that are busy then have `isAvailable: false`'),
+};
+
 export const QuoteBody = z.discriminatedUnion('category', [
-  z.object({ category: z.literal('home'), selections: HomeSelections, areaId: uuid.optional() }),
-  z.object({ category: z.literal('car'), selections: CarSelections, areaId: uuid.optional() }),
-  z.object({ category: z.literal('office'), selections: OfficeSelections, areaId: uuid.optional() }),
+  z.object({ category: z.literal('home'), selections: HomeSelections, ...quoteFields, serviceId }),
+  z.object({ category: z.literal('car'), selections: CarSelections, ...quoteFields, serviceId }),
+  z.object({ category: z.literal('office'), selections: OfficeSelections, ...quoteFields, serviceId }),
+  z.object({ ...FixedService, ...quoteFields }),
 ]);
 
 const Address = z.object({
@@ -43,7 +55,10 @@ const Address = z.object({
   longitude: z.number().min(-180).max(180).optional(),
 });
 
+const couponCode = z.string().trim().min(1, 'Please enter a coupon code').max(40);
 const bookingFields = {
+  couponCode: couponCode.optional().describe('Checked again when booking'),
+  paymentMethod: z.enum(['card', 'after_service']).default('after_service').describe('card: pay now with `POST /bookings/{id}/pay`; the vendor gets the booking once it is paid'),
   vendorId: uuid.describe('Chosen from the vendors returned by POST /bookings/quote'),
   scheduledAt: z.iso.datetime({ offset: true }).describe('Start of one of the slots from GET /vendors/{id}/availability'),
   address: Address,
@@ -51,14 +66,30 @@ const bookingFields = {
 };
 
 export const CreateBookingBody = z.discriminatedUnion('category', [
-  z.object({ category: z.literal('home'), selections: HomeSelections, ...bookingFields }),
-  z.object({ category: z.literal('car'), selections: CarSelections, ...bookingFields }),
-  z.object({ category: z.literal('office'), selections: OfficeSelections, ...bookingFields }),
+  z.object({ category: z.literal('home'), selections: HomeSelections, serviceId, ...bookingFields }),
+  z.object({ category: z.literal('car'), selections: CarSelections, serviceId, ...bookingFields }),
+  z.object({ category: z.literal('office'), selections: OfficeSelections, serviceId, ...bookingFields }),
+  z.object({ ...FixedService, ...bookingFields }),
+]);
+
+const couponFields = { couponCode, vendorId: uuid };
+export const ApplyCouponBody = z.discriminatedUnion('category', [
+  z.object({ category: z.literal('home'), selections: HomeSelections, serviceId, ...couponFields }),
+  z.object({ category: z.literal('car'), selections: CarSelections, serviceId, ...couponFields }),
+  z.object({ category: z.literal('office'), selections: OfficeSelections, serviceId, ...couponFields }),
+  z.object({ ...FixedService, ...couponFields }),
 ]);
 
 export const CategoryParams = z.object({ category: CategorySlug });
 export const VendorIdParams = z.object({ id: uuid });
 export const AvailabilityQuery = z.object({ date: z.iso.date().describe('YYYY-MM-DD, in the platform time zone') });
+export const SlotsQuery = z.object({
+  date: z.iso.date().describe('YYYY-MM-DD, in the platform time zone'),
+  serviceId: uuid.optional().describe('Slots of the vendor of this service'),
+  category: CategorySlug.optional().describe('Slots in which any vendor offering the category at the location is free'),
+  latitude: z.coerce.number().min(-90).max(90).optional(),
+  longitude: z.coerce.number().min(-180).max(180).optional(),
+}).refine((q) => q.serviceId || (q.category && q.latitude !== undefined && q.longitude !== undefined), 'Send serviceId, or category with latitude and longitude');
 export const MyBookingsQuery = PagingQuery.extend({
   tab: z.enum(['upcoming', 'previous']).optional().describe('Upcoming = not completed/cancelled; Previous = completed/cancelled'),
 });

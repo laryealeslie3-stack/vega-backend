@@ -7,9 +7,9 @@ import { AppError } from '../../utils/errors';
  *   car    : servicePrice = round(servicePrice(fixed per service) * carTypeMultiplier) + extras
  *   office : servicePrice = round((sizePrice(fixed) + restroomSurcharge) * serviceMultiplier) + extras
  *            restroomSurcharge = max(0, restrooms - included) * perExtraRestroom   (rules restroom.included / restroom.extra)
- *   subtotal     = servicePrice + platform fee
+ *   subtotal     = servicePrice + platform fee - coupon discount
  *   tax          = round2(subtotal * tax rate)
- *   total        = round(subtotal + tax)          (same rounding as getPriceBreakdown in pricing.ts)
+ *   total        = subtotal + tax                (exact, in cents: this is what the card is charged)
  */
 export type Slug = 'home' | 'car' | 'office';
 
@@ -63,16 +63,20 @@ export type Selections = Record<string, unknown> & { extras?: string[]; restroom
 export interface Quote {
   categoryId: string;
   categoryName: string;
-  category: Slug;
+  /** `service` = a vendor service in a category without a booking flow (fixed price) */
+  category: Slug | 'service';
   currency: 'USD';
   serviceName: string;
   serviceDetails: string;
   servicePrice: number;
   platformFee: number;
+  /** Taken off by a coupon, before tax. Vega pays for it: the vendor's share is counted from servicePrice. */
+  discount: number;
+  couponCode?: string;
   tax: number;
   total: number;
   pricingVersion: number;
-  lines: { kind: 'base' | 'surcharge' | 'extra' | 'fee' | 'tax'; label: string; amount: number }[];
+  lines: { kind: 'base' | 'surcharge' | 'extra' | 'discount' | 'fee' | 'tax'; label: string; amount: number }[];
 }
 
 export async function loadRules(slug: Slug): Promise<RuleRow[]> {
@@ -93,6 +97,20 @@ export async function loadVendorRules(slug: Slug, vendorIds: string[]): Promise<
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export function totals(servicePrice: number, fee: number, taxRate: number, discount = 0) {
+  const subtotal = round2(servicePrice + fee - discount);
+  const tax = round2(subtotal * taxRate);
+  return { tax, total: round2(subtotal + tax) };
+}
+
+/** The same quote with a coupon */
+export function withCoupon(quote: Quote, coupon: { code: string; discount: number }, taxRate: number): Quote {
+  const { tax, total } = totals(quote.servicePrice, quote.platformFee, taxRate, coupon.discount);
+  const lines = quote.lines.flatMap((l): Quote['lines'] =>
+    l.kind === 'fee' ? [{ kind: 'discount', label: `Coupon ${coupon.code}`, amount: -coupon.discount }, l] : [l.kind === 'tax' ? { ...l, amount: tax } : l]);
+  return { ...quote, discount: coupon.discount, couponCode: coupon.code, tax, total, lines };
+}
 
 export function computeQuote(slug: Slug, selections: Selections, rules: RuleRow[], fee: number, taxRate: number): Quote {
   const flow = FLOWS[slug];
@@ -157,9 +175,7 @@ export function computeQuote(slug: Slug, selections: Selections, rules: RuleRow[
   }
 
   for (const r of extras) lines.push({ kind: 'extra', label: r.label, amount: r.value });
-  const subtotal = servicePrice + fee;
-  const tax = round2(subtotal * taxRate);
-  const total = Math.round(subtotal + tax);
+  const { tax, total } = totals(servicePrice, fee, taxRate);
   lines.push({ kind: 'fee', label: 'Platform fee', amount: fee }, { kind: 'tax', label: 'Tax', amount: tax });
 
   const details = [detailLabels.join(', '), extras.length ? `Extras: ${extras.map((e) => e.label).join(', ')}` : ''].filter(Boolean).join(' \u2022 ');
@@ -173,6 +189,7 @@ export function computeQuote(slug: Slug, selections: Selections, rules: RuleRow[
     serviceDetails: details,
     servicePrice,
     platformFee: fee,
+    discount: 0,
     tax,
     total,
     pricingVersion: base.version,

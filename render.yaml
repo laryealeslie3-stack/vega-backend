@@ -27,6 +27,14 @@ services:
       - key: CORS_ORIGINS
         value: "*"
       - key: APP_URL
+        value: https://vegastrategicsolutions.com
+      - key: STRIPE_SECRET_KEY
         sync: false
+      - key: STRIPE_PUBLISHABLE_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: MAIL_FROM
+        value: Vega <noreply@mail.vegastrategicsolutions.com>
       - key: RESEND_API_KEY
         sync: false

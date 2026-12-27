@@ -5,6 +5,7 @@ import { BookingCountsDto, BookingDto } from '../../schemas/booking';
 import { ReasonBody } from './schemas';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
+import { settlePayments } from '../payments/service';
 import { getSettings, toBooking } from '../bookings/mapper';
 import { BookingStatusQuery } from '../bookings/schemas';
 
@@ -46,9 +47,12 @@ export const adminBookingRoutes: AppPlugin = async (app) => {
     path, schema: { ...base, summary, description, params: IdParams, body, response: { 200: BookingDto, ...errors(400, 401, 403, 404, 409) } },
   });
 
-  const cancel = act('Cancel a booking (admin)', 'Any booking that is not completed or cancelled. A reason is required.', '/admin/bookings/:id/cancel', ReasonBody);
+  const cancel = act('Cancel a booking (admin)', 'Any booking that is not completed or cancelled. A reason is required. A card payment is refunded in full.', '/admin/bookings/:id/cancel', ReasonBody);
   app.patch(cancel.path, { schema: cancel.schema }, async (req) => {
-    const [row, s] = await Promise.all([one('fn_admin_booking_cancel', [req.auth!.id, (req.params as { id: string }).id, (req.body as { reason: string }).reason]), getSettings()]);
+    const { id } = req.params as { id: string };
+    await one('fn_admin_booking_cancel', [req.auth!.id, id, (req.body as { reason: string }).reason]);
+    await settlePayments(id);
+    const [row, s] = await Promise.all([one('fn_booking_get', [id, null, null, null]), getSettings()]);
     return toBooking(row!, s.timezone);
   });
 

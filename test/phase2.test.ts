@@ -77,7 +77,7 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop(), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
+    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
     try {
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -313,7 +313,9 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal((await call('DELETE', `/admin/categories/${c.json().id}`, undefined, adminToken)).statusCode, 200);
     assert.equal((await call('DELETE', `/admin/categories/${homeCat}`, undefined, adminToken)).statusCode, 409);
 
-    assert.equal((await call('POST', '/admin/areas', { name: 'Manhattan', city: 'New York', state: 'NY' }, adminToken)).statusCode, 409);
+    const duplicate = await call('POST', '/admin/areas', { name: 'Manhattan', city: 'New York', state: 'NY' }, adminToken);
+    assert.equal(duplicate.statusCode, 409);
+    assert.equal(duplicate.json().message, 'This location already exists.');
     assert.equal((await call('PATCH', `/admin/areas/${brooklyn}/toggle`, {}, adminToken)).json().isActive, false);
 
     // safe delete: refused while a vendor serves the area, allowed for an unused one
@@ -322,6 +324,7 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal((await call('DELETE', `/admin/areas/${spare}`, undefined, adminToken)).statusCode, 200);
     assert.equal((await call('DELETE', `/admin/areas/${spare}`, undefined, adminToken)).statusCode, 404);
     assert.equal((await call('DELETE', `/admin/areas/${spare}`, undefined, vendorToken)).statusCode, 403);
+    assert.equal((await call('DELETE', `/admin/areas/${manhattan}?force=false`, undefined, adminToken)).statusCode, 409);
   });
 
   it('admin customers and audit trail', async () => {

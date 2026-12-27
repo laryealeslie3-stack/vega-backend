@@ -82,7 +82,7 @@ The login screen has **no role picker**: the role comes from the account.
 | Lists | Plain arrays. Optional `?page=1&limit=50` (limit max 100). Filtering and search are query parameters (`status`, `search`) — do client-side filtering only for tiny lists |
 | Aliases | Where a screen and another screen name the same field differently the API sends both: `amount`/`totalAmount`, `assignedJobs`/`assignedOrders`, `completedJobs`/`completedOrders`, `category`/`categoryName`, `bookingsCount`/`totalBookings`, `zipCode`/`pincode`, `name`/`ownerName` (vendor) |
 | Booking statuses | `pending → confirmed → assigned → on_way → arrived → in_progress → completed`, plus `cancelled` |
-| Real time | None yet (no push/websocket). **Refetch on screen focus**, after any action, and (for status-following screens) poll every 20–30 s |
+| Real time | Push notifications for the phone, no websocket. **Refetch on screen focus**, after any action, and (for status-following screens) poll every 20–30 s |
 
 ### 1.6 State management
 | Kind of data | Where to keep it |
@@ -282,7 +282,7 @@ Real examples. Full types: `generated/api-types.ts`.
 |---|---|
 | `POST /auth/forgot-password` body `{ email }` | `200 { message }` — **always**, whether or not the email exists |
 
-* On success show the existing "Check your email" state. The email contains a link to `APP_URL/reset-password?token=…`; the app has **no reset screen/deep link yet** — when added it calls `POST /auth/reset-password` `{ token, password }` (password ≥ 6; token valid 1 hour; all sessions are revoked afterwards).
+* Customers only. The email holds a 6-digit code (10 minutes, 5 tries). The app then opens `(auth)/reset-password.tsx`, which calls `POST /auth/reset-password` `{ email, code, password }` (password ≥ 8; all sessions are revoked afterwards).
 
 ### 4.4 Vendor registration — `(auth)/vendor-register.tsx` — ⏳ step 2
 | When | Request | Returns |
@@ -625,7 +625,7 @@ Fields as the screen: `serviceName`, `categoryName`, `description`, `price`, `du
 | Focus | `GET /service-boy/stats` | `{ totalJobs, completedJobs, pendingJobs, todayJobs, averageRating, totalReviews, onTimeRate }` |
 | | `GET /service-boy/profile` | Profile (§3.6): `name`, `isOnline` |
 | | `GET /service-boy/jobs/assigned` | Jobs (§7.2) for "Upcoming Jobs" and the "New Job Available" alert |
-| "Go Online / Go Offline" | `PATCH /service-boy/status` body `{ isOnline }` | Updated profile |
+| "Go Online / Go Offline" | `PATCH /service-boy/status` body `{ isOnline }` | Updated profile. Offline: assigning a new job answers `409` |
 | While online | `POST /service-boy/location` body `{ latitude, longitude }` | `{ message }` |
 
 | UI | Field |
@@ -773,7 +773,7 @@ sequenceDiagram
   S->>S: PATCH status arrived, in_progress, then complete
   S-->>C: status completed, listed under the Previous tab
 ```
-Nobody is pushed a notification yet: each app sees the change on its next fetch.
+Phones get a push notification (Expo); the lists in the app still update on their next fetch.
 
 ---
 
@@ -875,11 +875,13 @@ Details and status per requirement: [UI_REQUIREMENTS.md](./UI_REQUIREMENTS.md).
 | Screen / feature | Endpoint | Notes |
 |---|---|---|
 | Vendor · earnings | `GET /vendor/earnings?period=today\|week\|month\|all` | `{ gross, platformCut, serviceBoyAmount, net, jobs, pending, days[] }`. Gross = service price (no fee or tax) |
-| Service boy · Earnings screen | `GET /service-boy/earnings?period=` | `{ total, jobs, pending, days[], recent[] }`; `GET /service-boy/stats` also has `todayEarnings`, `weekEarnings`, `monthEarnings`, `todayCompleted`, `weekJobs`, `monthJobs` |
+| Service boy · Earnings screen | `GET /service-boy/earnings?period=` | `{ total, jobs, days[], recent[] }`: service price of the finished jobs, a record only (the vendor pays personally); `GET /service-boy/stats` also has `todayEarnings`, `weekEarnings`, `monthEarnings`, `todayCompleted`, `weekJobs`, `monthJobs` |
 | Everyone · bell icon, notification lists | `GET /notifications?unread=true`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` | Same endpoints for every role. `data` holds ids to open the right screen (`bookingId`, `vendorId`, `serviceRequestId`). No push yet: refresh on focus |
 | Customer / vendor / service boy / admin · chat | `GET /bookings/{id}/messages?after=<last createdAt>`, `POST /bookings/{id}/messages` `{ body }` | One thread per booking. Poll every few seconds while the chat is open, passing the last `createdAt` as `after`. The chat screen needs the **booking id** (not a service-boy id) |
 | Customer · Profile "Favorites" and numbers | `GET /me/favorites/vendors`, `PUT` / `DELETE /me/favorites/vendors/{id}`, `GET /me/stats` | Stats: total / active / completed / cancelled bookings, favourites, reviews given |
 | Avatars, vendor logo, documents | `POST /uploads` `{ fileName, contentType, data(base64) }` then use the returned `url` | Images and PDFs up to 3 MB. Save the url with `PUT /me` (avatar) or `POST /vendor/documents` `{ url, docType? }` |
+| Customer · Home banners | `GET /banners` | `[{ id, url }]` in order. Empty until an admin uploads one: show the built-in picture |
+| Admin · Home banners | `POST /admin/banners` `{ contentType, data(base64) }`, `PUT` / `DELETE /admin/banners/{id}` | 1 to 4 banners, up to 3 MB each. Each call returns the new list; a changed banner gets a new id, and old pictures are not kept |
 | Service boy · Profile | `PUT /service-boy/profile` also takes `serviceArea`, `workingHours` | Free text, returned on the profile |
 | Vendor sign-up without areas | `POST /vendor/register` with `serviceArea { name, city, state, pincode?, coordinates?, radius? }` instead of `areaIds` | The area is created inactive; an admin activates it. Admins are notified |
 | Guests | `POST /bookings/quote` needs no login | `POST /bookings` still does |

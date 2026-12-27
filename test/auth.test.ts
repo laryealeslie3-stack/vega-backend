@@ -47,7 +47,7 @@ describe('auth (stored procedures)', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop(), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
+    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
     try {
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
     } catch {
@@ -115,12 +115,61 @@ describe('auth (stored procedures)', () => {
     assert.equal(res.statusCode, 503);
   });
 
-  it('forgot/reset password flow', async () => {
-    assert.equal((await call('POST', '/auth/forgot-password', { email })).statusCode, 200);
-    assert.equal((await call('POST', '/auth/forgot-password', { email: 'nobody@example.com' })).statusCode, 200);
-    const rows = await pool.query('SELECT count(*)::int AS n FROM password_resets');
-    assert.equal(rows.rows[0].n, 1); // only the real user got a token
-    assert.equal((await call('POST', '/auth/reset-password', { token: 'invalid-token-value', password: 'NewPassword1!' })).statusCode, 400);
+  it('forgotten password: a customer gets a code by email, which works once and for 5 tries', async (t) => {
+    const mails: string[] = [];
+    t.mock.method(console, 'log', (m: string) => void mails.push(String(m)));
+    const forgot = async (to: string) => assert.equal((await call('POST', '/auth/forgot-password', { email: to })).statusCode, 200);
+    const reset = async (code: string, to = email, pw = password) => (await call('POST', '/auth/reset-password', { email: to, code, password: pw })).statusCode;
+    const lastCode = () => /is: (\d{6})/.exec(mails.at(-1)!)![1];
+    const other = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+    const age = () => pool.query("UPDATE password_resets SET created_at = created_at - interval '2 minutes'");
+
+    await forgot('nobody@example.com');
+    assert.equal(mails.length, 0);
+    await forgot(email);
+    await forgot(email); // again within a minute: same answer, no second email
+    assert.equal(mails.length, 1);
+    const first = lastCode();
+    assert.equal(await reset(first, 'nobody@example.com'), 400);
+    assert.equal(await reset(first, email, 'short'), 400);
+    assert.equal(await reset('12345'), 400);
+
+    await age();
+    await forgot(email); // a new code replaces the first
+    const second = lastCode();
+    if (first !== second) assert.equal(await reset(first), 400);
+    const signedIn = (await call('POST', '/auth/login', { email, password })).json();
+    assert.equal(await reset(second, email, 'Changed12345!'), 200);
+    assert.equal(await reset(second), 400); // only once
+    assert.equal((await call('POST', '/auth/refresh', { refreshToken: signedIn.refreshToken })).statusCode, 401);
+    assert.equal((await call('POST', '/auth/login', { email, password })).statusCode, 401);
+    assert.equal((await call('POST', '/auth/login', { email, password: 'Changed12345!' })).statusCode, 200);
+
+    await age();
+    await forgot(email);
+    for (let i = 0; i < 5; i++) assert.equal(await reset(other(lastCode())), 400);
+    assert.equal(await reset(lastCode()), 400); // five wrong tries: even the right code is refused
+
+    await age();
+    await forgot(email);
+    await pool.query('UPDATE password_resets SET expires_at = now() WHERE used_at IS NULL');
+    assert.equal(await reset(lastCode()), 400); // expired
+
+    await age();
+    await forgot(email);
+    assert.equal(await reset(lastCode()), 200); // back to the first password
+    await age();
+    const sent = mails.length;
+    await forgot(email); // the sixth in an hour
+    assert.equal(mails.length, sent);
+
+    await pool.query('DELETE FROM password_resets');
+    for (const role of ['vendor', 'serviceBoy', 'admin']) {
+      await pool.query('UPDATE users SET role = $2 WHERE email = $1', [email, role]);
+      await forgot(email);
+    }
+    await pool.query("UPDATE users SET role = 'user' WHERE email = $1", [email]);
+    assert.equal(mails.length, sent); // customers only
   });
 
   it('change password revokes sessions and the new password works', async () => {

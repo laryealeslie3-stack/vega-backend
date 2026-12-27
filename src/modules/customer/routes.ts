@@ -23,7 +23,7 @@ const LocationDto = z.object({
   latitude: z.number(),
   longitude: z.number(),
   updatedAt: iso,
-  area: z.object({ id: uuid, name: z.string(), city: z.string(), state: z.string(), distanceKm: z.number() }).nullable()
+  area: z.object({ id: uuid, name: z.string(), city: z.string(), state: z.string(), distanceKm: z.number(), distanceMiles: z.number() }).nullable()
     .describe('The active service area whose radius covers this point (use its id as `areaId` in a quote); null if none'),
 });
 
@@ -66,7 +66,7 @@ const toLocation = async (loc: Record<string, any> | null) => {
     latitude: Number(loc.latitude),
     longitude: Number(loc.longitude),
     updatedAt: loc.updatedAt,
-    area: area ? { id: area.areaId, name: area.areaName, city: area.city, state: area.state, distanceKm: Number(area.distanceKm) } : null,
+    area: area ? { id: area.areaId, name: area.areaName, city: area.city, state: area.state, distanceKm: Number(area.distanceKm), distanceMiles: Math.round((Number(area.distanceKm) / 1.609344) * 100) / 100 } : null,
   };
 };
 const toAddress = (row: Record<string, any> | null) => {

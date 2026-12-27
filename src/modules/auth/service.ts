@@ -3,7 +3,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { env } from '../../config/env';
 import { one, scalar } from '../../db/pg';
 import { signAccessToken, type Role } from '../../plugins/auth';
-import { hashPassword, randomToken, sha256, verifyPassword } from '../../utils/crypto';
+import { hashPassword, keyedHash, randomCode, randomToken, sha256, verifyPassword } from '../../utils/crypto';
 import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../utils/errors';
 import { sendEmail } from '../../utils/mailer';
 
@@ -153,21 +153,41 @@ export async function logout(refreshToken?: string) {
   if (refreshToken) await scalar('fn_refresh_token_revoke', [sha256(refreshToken)]);
 }
 
-export async function forgotPassword(email: string) {
+const RESET_CODE_MINUTES = 10;
+const resetCodeHash = (userId: string, code: string) => keyedHash(`password-reset:${userId}:${code}`, env.JWT_ACCESS_SECRET);
+
+/** Only active customers can reset their password themselves */
+async function customerByEmail(email: string) {
   const user = await one<DbUser>('fn_user_get_by_email', [email]);
-  if (!user || !user.passwordHash || user.status !== 'active') return; // never reveal whether the email exists
-  const token = randomToken(32);
-  await scalar('fn_password_reset_create', [user.id, sha256(token), new Date(Date.now() + 60 * 60 * 1000)]);
-  await sendEmail(
+  return user && user.role === 'user' && user.status === 'active' ? user : null;
+}
+
+export async function forgotPassword(email: string) {
+  const user = await customerByEmail(email);
+  if (!user) return; // never reveal whether the email exists
+  const code = randomCode();
+  const expires = new Date(Date.now() + RESET_CODE_MINUTES * 60 * 1000);
+  if (!(await scalar<boolean>('fn_password_reset_start', [user.id, resetCodeHash(user.id, code), expires]))) return;
+  // Not awaited: a slower answer would show that the account exists
+  void sendEmail(
     user.email,
-    'Reset your Vega password',
-    `Use this link to reset your password (valid for 1 hour):\n${env.APP_URL}/reset-password?token=${token}`,
+    'Your Vega password reset code',
+    `Your code to reset your Vega password is: ${code}\n\nIt works for ${RESET_CODE_MINUTES} minutes. Type it in the app and choose a new password.\n\nDid you not ask for this? Then ignore this email; your password stays the same. Never share this code with anyone.`,
+    `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#1f2937">
+<h2 style="color:#4d43fe;margin:0 0 16px">Vega</h2>
+<p>Use this code to reset your password:</p>
+<p style="font-size:32px;font-weight:bold;letter-spacing:8px;background:#f3f4f6;border-radius:12px;padding:16px;text-align:center">${code}</p>
+<p>It works for ${RESET_CODE_MINUTES} minutes. Type it in the app and choose a new password.</p>
+<p style="color:#6b7280;font-size:13px">Did you not ask for this? Then ignore this email; your password stays the same. Never share this code with anyone.</p>
+</div>`,
   );
 }
 
-export async function resetPassword(token: string, password: string) {
-  const ok = await scalar<boolean>('fn_password_reset_complete', [sha256(token), await hashPassword(password)]);
-  if (!ok) throw badRequest('Reset link is invalid or has expired', 'INVALID_RESET_TOKEN');
+export async function resetPassword(email: string, code: string, password: string) {
+  const passwordHash = await hashPassword(password);
+  const user = await customerByEmail(email);
+  const ok = user && (await scalar<boolean>('fn_password_reset_finish', [user.id, resetCodeHash(user.id, code), passwordHash]));
+  if (!ok) throw badRequest('This code is wrong or has expired. Check it, or ask for a new one.', 'INVALID_RESET_CODE');
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {

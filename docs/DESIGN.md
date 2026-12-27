@@ -153,7 +153,9 @@ flowchart LR
 * **Email** is unique through `lower(email)`; Google id and booking idempotency key use **partial unique indexes**.
 * **Money** `numeric(12,2)`; coordinates `numeric(9,6)` (no PostGIS); times `timestamptz`.
 * **Snapshots:** a booking stores its address (`jsonb`), the chosen selections (`jsonb`) and its price lines (`booking_items`), so later price changes never rewrite history.
-* **Reserved tables:** payments, wallet, payouts, earnings, reviews, chat, complaints, notifications, promotions, job media/issues, vendor availability exist in the schema for later modules; no endpoint uses them yet.
+* **Payments:** card payments go through Stripe (`src/modules/payments`). The database functions of `023_payments.sql` decide what a payment means for a booking; every step can safely run twice, because the app, the webhook and the minute check may report the same payment. A card booking waits as `payment_pending`, holds its slot and is invisible to vendors and admins until it is paid. Cash is recorded by the vendor or service boy. Vendors are paid outside the app (`GET /admin/vendor-balances`).
+* **Coupons:** table `promotions` (`024_coupons.sql`, `src/modules/coupons`). `fn_coupon_check` holds all rules and is used both by `POST /bookings/coupon` (shows the price) and by `fn_booking_create`, which locks the coupon so its limits hold when several people book at once. A use is a booking that is not cancelled. The discount lowers the service price before tax and is paid by Vega: earnings are counted from the full service price.
+* **Reserved tables:** wallet, complaints, job media/issues exist in the schema for later modules.
 * **Settings** live in `platform_settings` (`platform_fee`, `tax_rate`, `timezone`, `booking_slots`, ...).
 
 ## 5. API design by area
@@ -238,7 +240,7 @@ stateDiagram-v2
 
 * **One vocabulary** for all roles. The service boy's extra step "accepted" is represented by `service_boy_accepted_at` while the booking stays `assigned`; the job API reports it as status `accepted`.
 * **Slot capacity:** a time slot can hold as many active bookings as the vendor has **active service boys**; a service boy cannot hold two active jobs at the same time.
-* Customer cancellation and payment are not built yet.
+* Customers can cancel until a service boy is assigned; card payments are refunded in full.
 
 ### 6.4 Pricing engine
 
@@ -323,7 +325,9 @@ Current set: 001 schema · 002 auth functions · 003 vendors and catalogue · 00
 | `CORS_ORIGINS` | `*` | Comma-separated allowed origins |
 | `DOCS_ENABLED` | `true` | Serve Swagger UI at `/docs` |
 | `GOOGLE_CLIENT_IDS` | empty | Accepted Google OAuth client ids (empty = Google login disabled) |
-| `APP_URL` | `https://vegaoperation.com` | Used in emailed links |
+| `APP_URL` | `https://vegastrategicsolutions.com` | Used in the service boy welcome email |
+| `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` | empty | Card payments (without them only "pay after service"); ignored when `NODE_ENV=test` |
+| `STRIPE_WEBHOOK_SECRET` | empty | Checks Stripe's messages to `POST /payments/webhook` |
 | `RESEND_API_KEY`, `MAIL_FROM` | empty | Email provider (without a key, emails are printed to the log) |
 
 ## 10. Contract with the mobile app

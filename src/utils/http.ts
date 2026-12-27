@@ -25,17 +25,20 @@ export const toArea = (row: Row | null) => {
 // Vendor-facing ServiceLocation (src/store/slices/vendorSlice.ts)
 export const toLocation = (row: Row | null) => ({ ...withCoordinates(row), operatingHours: [] as unknown[] });
 
+const flowKey = (slug?: string | null) => (slug && ['home', 'car', 'office'].includes(slug) ? slug : null);
+
 // Vendor "Services" screen fields: name, category, price, duration, isActive, bookingsCount, rating
 export const toService = (row: Row | null) => {
   const s = must(row);
-  return { ...s, category: s.categoryName, basePrice: s.price, bookingsCount: s.totalBookings, availability: [] as unknown[] };
+  return { ...s, categoryKey: flowKey(s.categoryKey), category: s.categoryName, basePrice: s.price, bookingsCount: s.totalBookings, availability: [] as unknown[] };
 };
 
 // Categories: `key` = bookable flow (home | car | office) or null; `slug` = url-style name
 const slugify = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 export const toCategory = (row: Row | null) => {
   const c = must(row);
-  return { ...c, key: c.bookingKey ?? null, slug: slugify(String(c.name)) };
+  // a category may have a slug without a booking flow (e.g. car-washing): its services are sold at a fixed price
+  return { ...c, key: flowKey(c.bookingKey), slug: slugify(String(c.name)) };
 };
 
 // Service request: the vendor screens also read areaCount / createdAt
