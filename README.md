@@ -3,7 +3,7 @@
 Fastify + TypeScript + PostgreSQL. All data access goes through **database functions** (`SELECT * FROM fn_...`), no ORM.
 **Documentation index (architecture, design, workflows, generated API and database references): [docs/README.md](./docs/README.md).**
 **What is built vs pending, per screen: [docs/UI_REQUIREMENTS.md](./docs/UI_REQUIREMENTS.md)** (raw screen audits in `docs/ui-audit/`).
-API docs are generated automatically (Swagger UI at **`/docs`**). Spec: [REQUIREMENTS.md](./REQUIREMENTS.md). No Docker.
+API docs are generated automatically (Swagger UI at **`/docs`**). Spec: [REQUIREMENTS.md](./REQUIREMENTS.md). Docker is only used for [deployment](./docs/DEPLOYMENT.md).
 
 ## How to run
 
@@ -169,6 +169,9 @@ Every table, view, sequence and function lives in the PostgreSQL schema **`vega`
 ## Google Sign-In (backend)
 Set `GOOGLE_CLIENT_IDS=<web>,<ios>,<android>`. The client sends a Google ID token to `/auth/google`; the server verifies it and
 finds/creates a customer account. Google never links to vendor / serviceBoy / admin accounts.
+
+## Deploy with Docker (own Linux server)
+Caddy (HTTPS), the API and PostgreSQL in containers: [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
 
 ## Deploy to Render
 New → Blueprint → `render.yaml` (native Node, no Docker). Apply `db/migrations/*.sql` to the Render database

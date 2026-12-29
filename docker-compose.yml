@@ -1,0 +1,83 @@
+# Production: Caddy (HTTPS) -> API -> PostgreSQL. Settings come from .env (see .env.production.example).
+# Guide: docs/DEPLOYMENT.md
+name: vega
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-database: &database
+  NODE_ENV: production
+  PORT: "4000"
+  DATABASE_URL: postgresql://vega:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/vega
+  DATABASE_URL_UNPOOLED: postgresql://vega:${POSTGRES_PASSWORD}@db:5432/vega
+
+services:
+  db:
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: vega
+      POSTGRES_DB: vega
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    # No ports: the database can only be reached by the other containers
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "vega", "-d", "vega"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    stop_grace_period: 1m
+    logging: *logging
+
+  api:
+    build: { context: ., target: api }
+    image: vega-api
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment: *database
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 30s
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  # Only runs when called: docker compose run --rm tools
+  tools:
+    build: { context: ., target: tools }
+    image: vega-tools
+    profiles: ["tools"]
+    env_file: .env
+    environment: *database
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

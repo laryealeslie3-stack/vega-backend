@@ -1,0 +1,6 @@
+# SITE_ADDRESS (in .env) = the domain: Caddy gets and renews the HTTPS certificate by itself.
+# SITE_ADDRESS=:80 = plain HTTP on the IP address, only for a first test.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy api:4000
+}
