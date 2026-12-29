@@ -55,7 +55,7 @@ click **Authorize** (top right) → paste the token → all locked endpoints now
 ### Other commands
 | Command | Purpose |
 |---|---|
-| `npm test` | 86 tests (files run one after another): spins up a temporary Postgres, applies the migrations, calls the API (no setup needed) |
+| `npm test` | All tests (files run one after another): spins up a temporary Postgres, applies the migrations, calls the API (no setup needed) |
 | `npm run typecheck` | TypeScript check |
 | `npm run build` then `npm start` | Production build / run (`dist/`) |
 | `npm run db:apply` | Apply new migration files only |
@@ -107,7 +107,7 @@ src/
   schemas/                  common.ts (params, paging, errors) · entities.ts (response shapes for the docs)
   types/app.ts              typed-route helper (zod request types)
   utils/                    errors · crypto (argon2, sha256) · mailer · http (row mappers)
-test/                       auth · phase2 (vendors/catalog/admin) · docs (Swagger) — integration tests
+test/                       integration tests, one file per subject (auth, bookings, payments, coupons, push, …)
 ```
 
 **Adding an endpoint:** put the zod schema in the module's `schemas.ts`, the route in `routes.ts` with

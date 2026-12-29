@@ -3,7 +3,6 @@ import { scalar } from '../../db/pg';
 import { bearer, errors, MessageBody } from '../../schemas/common';
 import { PricingDto } from '../../schemas/booking';
 import type { AppPlugin } from '../../types/app';
-import { getSettings } from '../bookings/mapper';
 import { describePricing, loadVendorRules, ruleKeyOf, type Slug } from '../bookings/pricing';
 import { CategoryParams } from '../bookings/schemas';
 import { vendorGuard } from './guard';
@@ -34,8 +33,7 @@ export const vendorPricingRoutes: AppPlugin = async (app) => {
   for (const hook of vendorGuard) app.addHook('preValidation', hook);
   const base = { tags: ['Vendor: Pricing'], security: bearer };
   const effective = async (vendorId: string, slug: Slug) => {
-    const [byVendor, s] = await Promise.all([loadVendorRules(slug, [vendorId]), getSettings()]);
-    return describePricing(slug, byVendor.get(vendorId) ?? [], s.platformFee, s.taxRate);
+    return describePricing(slug, (await loadVendorRules(slug, [vendorId])).get(vendorId) ?? []);
   };
 
   app.get('/vendor/pricing/:category', {

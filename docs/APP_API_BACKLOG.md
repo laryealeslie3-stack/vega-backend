@@ -52,7 +52,7 @@ The customer screens use their own option ids and a different price model. The b
 | 3.9 | **DONE** `GET /vendor/service-boys/{id}/location` | vendor "Track" |
 | 3.10 | **DONE** (earnings; withdraw / payout needs a payment provider, D4) `GET /service-boy/earnings?period=today / week / month` + payout / withdraw | service-boy earnings |
 | 3.11 | **DONE** (in-app feed for every role; push delivery through Expo) Notifications: `GET /admin/notifications`, `PATCH .../{id}/read`, `POST .../read-all` (+ feeds for the other roles) | admin notifications (mock) |
-| 3.12 | **DONE** `GET/PUT /admin/settings` (platform fee, tax, commission, contact) | admin settings |
+| 3.12 | **DONE** `GET/PUT /admin/settings` (default sales tax, commission, contact); `GET/PUT /admin/taxes` (sales tax per city) | admin settings |
 | 3.13 | **DONE** (REST chat per booking, polling) Chat: `GET/POST /bookings/{id}/messages` (threads per booking) | customer chat (demo today) |
 | 3.14 | **PARTLY DONE** (favourites and stats done; wallet, coupons and payment methods need the payment decision D4) Customer extras from the app's own list: wallet, favourites, coupons, payment methods, `customers/me/stats` | customer profile rows |
 | 3.15 | **DONE** (stored in the database; images and PDFs up to 3 MB) File upload (avatar, documents); needs a storage choice (Render has no disk) | profiles |

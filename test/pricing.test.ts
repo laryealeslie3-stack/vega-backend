@@ -2,12 +2,13 @@
 // Admin sets the platform defaults; each vendor may override price/text/availability for its own store.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 7600 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg6-'));
@@ -67,12 +68,7 @@ describe('option text and vendor overrides', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* temp folder is cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     // a slow Postgres shutdown must not keep the test process alive
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
@@ -111,18 +107,18 @@ describe('option text and vendor overrides', () => {
 
   it('prices follow the booking screens: car = fixed service price x car type; office = (size + restrooms) x service', async () => {
     const quote = async (body: object) => (await call('POST', '/bookings/quote', body, cust)).json();
-    // car: Exterior $35 x compact 1 = 35; $5 fee; 8% tax = 43.2 -> 43
+    // car: Exterior $35 x compact 1 = 35; 8% tax = 37.80
     let r = await quote({ category: 'car', selections: { carType: 'compact', serviceType: 'exterior' } });
     assert.equal(r.quote.servicePrice, 35);
-    assert.equal(r.quote.total, 43.2);
-    // car: Full Detailing $149 x large 1.5 = 223.5 -> 224, + wax 60 + leather 50 = 334; +5 = 339; tax 27.12 -> 366
+    assert.equal(r.quote.total, 37.8);
+    // car: Full Detailing $149 x large 1.5 = 223.50, + wax 60 + leather 50 = 333.50; tax 26.68 = 360.18
     r = await quote({ category: 'car', selections: { carType: 'large', serviceType: 'detailing', extras: ['wax', 'leather'] } });
-    assert.equal(r.quote.servicePrice, 334);
-    assert.equal(r.quote.total, 366.12);
-    // office: medium 299 + 3 extra restrooms (5 total) x 25 = 374; x Deep 1.5 = 561; + carpet 150 = 711; +5 = 716; tax 57.28 -> 773
+    assert.equal(r.quote.servicePrice, 333.5);
+    assert.equal(r.quote.total, 360.18);
+    // office: medium 299 + 3 extra restrooms (5 total) x 25 = 374; x Deep 1.5 = 561; + carpet 150 = 711; tax 56.88 = 767.88
     r = await quote({ category: 'office', selections: { size: 'medium', serviceType: 'deep', restrooms: 5, extras: ['carpet'] } });
     assert.equal(r.quote.servicePrice, 711);
-    assert.equal(r.quote.total, 773.28);
+    assert.equal(r.quote.total, 767.88);
     // the first two restrooms are included; the number is optional
     r = await quote({ category: 'office', selections: { size: 'small', serviceType: 'standard', restrooms: 2 } });
     assert.equal(r.quote.servicePrice, 149);
@@ -139,8 +135,8 @@ describe('option text and vendor overrides', () => {
 
   it('with no overrides every vendor shows the platform price', async () => {
     const q = (await call('POST', '/bookings/quote', home, cust)).json();
-    assert.equal(q.quote.total, 210.6);
-    assert.deepEqual(q.vendors.map((v: any) => v.quote.total), [210.6, 210.6]);
+    assert.equal(q.quote.total, 205.2);
+    assert.deepEqual(q.vendors.map((v: any) => v.quote.total), [205.2, 205.2]);
   });
 
   it('a vendor sets its own price: its quote changes, the others and the platform reference do not', async () => {
@@ -148,9 +144,9 @@ describe('option text and vendor overrides', () => {
     assert.equal(put.statusCode, 200, put.body);
     assert.equal(put.json().serviceBase, 150);
     const q = (await call('POST', '/bookings/quote', home, cust)).json();
-    assert.equal(q.quote.total, 210.6); // platform reference
-    assert.deepEqual(q.vendors.map((v: any) => [v.businessName, v.quote.total]), [['Store 1', 167.4], ['Store 2', 210.6]]); // cheapest first
-    // 150 + $5 fee = 155; tax 12.40; total 167.40 -> 167
+    assert.equal(q.quote.total, 205.2); // platform reference
+    assert.deepEqual(q.vendors.map((v: any) => [v.businessName, v.quote.total]), [['Store 1', 162], ['Store 2', 205.2]]); // cheapest first
+    // 150; tax 12; total 162
     assert.equal(q.vendors[0].quote.servicePrice, 150);
     // the other vendor still sees the platform base
     assert.equal((await call('GET', '/vendor/pricing/home', undefined, v2)).json().serviceBase, 190);
@@ -188,10 +184,10 @@ describe('option text and vendor overrides', () => {
   it('a booking is priced with the chosen vendor\'s own prices', async () => {
     const r = await call('POST', '/bookings', { ...home, vendorId: v1Id, scheduledAt: `${day}T10:00:00.000Z`, address: { line: '1 Main St' } }, cust);
     assert.equal(r.statusCode, 201, r.body);
-    assert.equal(r.json().amount, 167.4);
-    assert.deepEqual(r.json().priceBreakdown, { servicePrice: 150, discount: 0, platformFee: 5, tax: 12.4, total: 167.4 });
+    assert.equal(r.json().amount, 162);
+    assert.deepEqual(r.json().priceBreakdown, { servicePrice: 150, discount: 0, platformFee: 0, taxRate: 0.08, tax: 12, total: 162 });
     const other = await call('POST', '/bookings', { ...home, vendorId: v2Id, scheduledAt: `${day}T10:00:00.000Z`, address: { line: '1 Main St' } }, cust);
-    assert.equal(other.json().amount, 210.6);
+    assert.equal(other.json().amount, 205.2);
   });
 
   it('reset goes back to the platform default', async () => {
@@ -220,9 +216,9 @@ describe('option text and vendor overrides', () => {
     assert.equal(optionOf(upd.json(), 'extras', 'oven').value, 25);
     const withOven = { category: 'home', selections: { ...home.selections, extras: ['oven'] } };
     const q = (await call('POST', '/bookings/quote', withOven, cust)).json();
-    // vendor 1: 190 base (reset) + its own oven 10 = 200 -> +5 = 205 -> tax 16.40 -> 221 ; vendor 2: 190 + 25 = 215 -> 220 -> 17.60 -> 238
-    assert.deepEqual(q.vendors.map((v: any) => [v.businessName, v.quote.total]), [['Store 1', 221.4], ['Store 2', 237.6]]);
-    assert.equal(q.quote.total, 237.6); // platform reference follows the admin price
+    // vendor 1: 190 base (reset) + its own oven 10 = 200, tax 16; vendor 2: 190 + 25 = 215, tax 17.20
+    assert.deepEqual(q.vendors.map((v: any) => [v.businessName, v.quote.total]), [['Store 1', 216], ['Store 2', 232.2]]);
+    assert.equal(q.quote.total, 232.2); // platform reference follows the admin price
     assert.equal(optionOf((await call('GET', `/vendors/${v2Id}/pricing/home`)).json(), 'extras', 'oven').description, 'Oven and hob deep clean');
     assert.equal(optionOf((await call('GET', `/vendors/${v1Id}/pricing/home`)).json(), 'extras', 'oven').description, 'Oven and hob deep clean'); // text not overridden by v1
   });

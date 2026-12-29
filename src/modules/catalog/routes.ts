@@ -5,6 +5,7 @@ import { AreaDto, CategoryDto, ServiceDto, VendorDetailPublicDto, VendorPublicDt
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
 import { toArea, toCategory } from '../../utils/http';
+import { supportContacts } from '../admin/settings.routes';
 import { withBookingInfo, type ServiceRow } from '../bookings/service-pricing';
 
 // The customer's position. With it only what can really be booked there is returned: every vendor area whose radius covers the point.
@@ -14,6 +15,7 @@ const near = {
 };
 const bothOrNone = (q: { latitude?: number; longitude?: number }) => (q.latitude === undefined) === (q.longitude === undefined);
 const BOTH = 'Send latitude and longitude together';
+const ALL = 1000;
 
 const ServicesQuery = PagingQuery.extend({
   ...near,
@@ -39,6 +41,15 @@ export const catalogRoutes: AppPlugin = async (app) => {
     schema: { tags, summary: 'List active categories', response: { 200: z.array(CategoryDto) } },
   }, async () => (await rows('fn_categories', [true])).map(toCategory));
 
+  app.get('/support', {
+    schema: {
+      tags,
+      summary: 'How to reach support',
+      description: 'An admin sets the email address and phone number in the platform settings; null when there is none.',
+      response: { 200: z.object({ email: z.string().nullable(), phone: z.string().nullable() }) },
+    },
+  }, supportContacts);
+
   app.get('/areas', {
     schema: { tags, summary: 'List active service areas', querystring: AreasQuery, response: { 200: z.array(AreaDto), ...errors(400) } },
   }, async (req) => (await rows('fn_areas', [true, req.query.q ?? null])).map(toArea));
@@ -47,10 +58,17 @@ export const catalogRoutes: AppPlugin = async (app) => {
     schema: { tags, summary: 'Search services', querystring: ServicesQuery, response: { 200: z.array(ServiceDto), ...errors(400) } },
   }, async (req) => {
     const q = req.query;
-    if (q.latitude !== undefined) {
-      return withBookingInfo(await rows<ServiceRow>('fn_catalog_services_near', [q.categoryId ?? null, q.q ?? null, q.latitude, q.longitude, q.sort ?? null, q.limit, offsetOf(q)]));
-    }
-    return withBookingInfo(await rows<ServiceRow>('fn_catalog_services', [q.categoryId ?? null, q.q ?? null, q.areaId ?? null, q.sort ?? null, q.limit, offsetOf(q)]));
+    // The "from" price that customers see depends on the options, so it is only known after loading: sorting by it needs them all
+    const byPrice = q.sort === 'price_asc' || q.sort === 'price_desc';
+    const page = byPrice ? [ALL, 0] : [q.limit, offsetOf(q)];
+    const services = await withBookingInfo(
+      q.latitude !== undefined
+        ? await rows<ServiceRow>('fn_catalog_services_near', [q.categoryId ?? null, q.q ?? null, q.latitude, q.longitude, q.sort ?? null, ...page])
+        : await rows<ServiceRow>('fn_catalog_services', [q.categoryId ?? null, q.q ?? null, q.areaId ?? null, q.sort ?? null, ...page])
+    );
+    if (!byPrice) return services;
+    const sign = q.sort === 'price_asc' ? 1 : -1;
+    return services.sort((a, b) => sign * (a.startingPrice - b.startingPrice)).slice(offsetOf(q), offsetOf(q) + q.limit);
   });
 
   app.get('/services/:id', {
@@ -77,8 +95,14 @@ export const catalogRoutes: AppPlugin = async (app) => {
   }, async (req) => {
     const v = await one<{ isOpen: boolean }>('fn_catalog_vendor_get', [req.params.id]);
     if (!v) throw notFound('Vendor not found');
-    const extra = await one('fn_catalog_vendor_extras', [req.params.id]);
-    return { ...v, isStoreOpen: v.isOpen, ...extra };
+    const [extra, own] = await Promise.all([
+      one<{ services: { id: string; price: number }[] }>('fn_catalog_vendor_extras', [req.params.id]),
+      rows<ServiceRow>('fn_vendor_services', [req.params.id]),
+    ]);
+    // The same "from" price as on the page of the service
+    const from = new Map((await withBookingInfo(own)).map((s) => [s.id, s.startingPrice]));
+    const services = (extra?.services ?? []).map((s) => ({ ...s, startingPrice: from.get(s.id) ?? s.price }));
+    return { ...v, isStoreOpen: v.isOpen, ...extra, services };
   });
 
   app.get('/vendors', {

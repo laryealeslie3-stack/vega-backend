@@ -26,7 +26,7 @@ const LocationBody = z.object({
 
 const BoyEarningsDto = z.object({
   period: z.enum(['today', 'week', 'month', 'all']),
-  total: z.number().describe('USD: the service price of the finished jobs, without fee and tax'), jobs: z.number(),
+  total: z.number().describe('USD: the service price of the finished jobs, without tax'), jobs: z.number(),
   days: z.array(z.object({ day: z.string().describe('YYYY-MM-DD'), jobs: z.number(), amount: z.number() })),
   recent: z.array(z.object({ bookingId: z.string(), bookingCode: z.string(), serviceName: z.string().nullable(), amount: z.number(), completedAt: z.string().nullable() })),
 });

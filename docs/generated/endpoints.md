@@ -1,7 +1,7 @@
 # API endpoint catalogue
 
 > Generated from the live OpenAPI spec by `npm run docs:gen` — do not edit by hand.
-> 186 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+> 190 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
 
 ## Coupons
 
@@ -85,6 +85,8 @@
 | `GET` | `/api/v1/admin/dashboard/stats` | Bearer | Home screen figures (totals, today, last 7 days, revenue, growth) |
 | `GET` | `/api/v1/admin/settings` | Bearer | Platform settings |
 | `PUT` | `/api/v1/admin/settings` | Bearer | Update platform settings (send only what changes) |
+| `GET` | `/api/v1/admin/taxes` | Bearer | Sales tax of each city |
+| `PUT` | `/api/v1/admin/taxes` | Bearer | Set the sales tax of a city |
 
 ## Auth
 
@@ -125,6 +127,7 @@ Public browsing for customers: categories, areas, services, vendors
 | `GET` | `/api/v1/categories` | Public | List active categories |
 | `GET` | `/api/v1/services` | Public | Search services |
 | `GET` | `/api/v1/services/{id}` | Public | Service details |
+| `GET` | `/api/v1/support` | Public | How to reach support |
 | `GET` | `/api/v1/vendors` | Public | List approved vendors |
 | `GET` | `/api/v1/vendors/{id}` | Public | Vendor details (customer Vendors screen) |
 
@@ -322,6 +325,7 @@ All bookings (read-only)
 | `PATCH` | `/api/v1/admin/bookings/{id}/restart` | Bearer | Restart a booking (admin) |
 | `GET` | `/api/v1/admin/bookings/counts` | Bearer | Booking counts per status (filter chips) |
 | `GET` | `/api/v1/admin/quote-requests` | Bearer | Enterprise office quote requests (newest first) |
+| `PATCH` | `/api/v1/admin/quote-requests/{id}/status` | Bearer | Mark a quote request as new, contacted or closed |
 
 ## Admin: People
 

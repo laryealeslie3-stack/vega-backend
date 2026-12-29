@@ -17,10 +17,10 @@ const StatsDto = z.object({
   pendingBookings: z.number().describe('Waiting for the vendor to accept — the alert and the tab badge'),
   completedBookings: z.number(),
   todayBookings: z.number().describe("Scheduled today, not cancelled — \"Today's Bookings\""),
-  todayRevenue: z.number().describe('USD, completed today — "Today\'s Earnings"'),
+  todayRevenue: z.number().describe('USD: what the vendor earns from the jobs completed today, the same as `net` of `GET /vendor/earnings?period=today`'),
   weekBookings: z.number().describe('Last 7 days including today (the Week tab)'),
-  weekRevenue: z.number(),
-  totalRevenue: z.number(),
+  weekRevenue: z.number().describe('The same for the last 7 days'),
+  totalRevenue: z.number().describe('The same for all jobs'),
   averageRating: z.number(),
   totalReviews: z.number(),
 });

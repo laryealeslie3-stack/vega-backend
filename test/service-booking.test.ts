@@ -2,12 +2,13 @@
 // the vendor and service boy do the job and the customer rates it.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 8200 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg9-'));
@@ -90,8 +91,7 @@ describe('booking a vendor service', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
-    try { rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* cleaned by the OS later */ }
+    await stopPostgres(pg, dataDir);
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
 
@@ -171,7 +171,7 @@ describe('booking a vendor service', () => {
     assert.equal((await call('GET', `/services/${ids.wash}/pricing`)).statusCode, 404);
     const q = await quote('service', {}, ids.wash, area);
     assert.equal(q.statusCode, 200, q.body);
-    assert.equal(q.json().quote.total, 32.4); // 25 + 5 = 30, tax 2.40
+    assert.equal(q.json().quote.total, 27); // 25 + tax 2
     assert.equal(q.json().vendors[0].id, vendor2Id);
     assert.equal((await quote('service', {})).statusCode, 400);
     const placed = await call('POST', '/bookings', {
@@ -179,7 +179,7 @@ describe('booking a vendor service', () => {
     }, cust);
     assert.equal(placed.statusCode, 201, placed.body);
     assert.equal(placed.json().serviceName, 'Quick Wash');
-    assert.equal(placed.json().amount, 32.4);
+    assert.equal(placed.json().amount, 27);
     const bad = [{ field: 'extras', key: 'oven', price: 1 }];
     assert.equal((await call('POST', '/vendor/service-requests', { categoryId: cats['Car Washing'], serviceName: 'x', description: 'd', price: 5, duration: 5, areaIds: [area], pricingOverrides: bad }, v2)).statusCode, 400);
   });
@@ -222,10 +222,49 @@ describe('booking a vendor service', () => {
     assert.equal(saved.statusCode, 200, saved.body);
     assert.deepEqual([saved.json().serviceBase, option(saved.json(), 'cleaningType', 'deep').value], [130, 1.75]);
     assert.equal(option(saved.json(), 'extras', 'oven').value, 0); // not sent: kept
-    assert.equal((await call('GET', `/services/${ids.home}`)).json().startingPrice, 130);
+    const { startingPrice, vendorId } = (await call('GET', `/services/${ids.home}`)).json();
+    assert.equal(startingPrice, 130);
+    // The page of the vendor shows the same price
+    const { services } = (await call('GET', `/vendors/${vendorId}`)).json();
+    assert.equal(services.find((s: any) => s.id === ids.home).startingPrice, 130);
+    // "Lowest price" goes by the price customers see
+    const cheapest = (await call('GET', '/services?sort=price_asc&limit=100')).json().map((s: any) => s.startingPrice);
+    assert.deepEqual(cheapest, [...cheapest].sort((a: number, b: number) => a - b));
+    const firstTwo = (await call('GET', '/services?sort=price_desc&limit=2')).json().map((s: any) => s.startingPrice);
+    assert.deepEqual(firstTwo, [...cheapest].reverse().slice(0, 2));
     assert.equal((await call('GET', url, undefined, v2)).statusCode, 404);
     assert.equal((await call('PUT', url, { price: 1 }, v2)).statusCode, 404);
     assert.equal((await call('GET', `/vendor/services/${ids.wash}/pricing`, undefined, v2)).statusCode, 409);
+  });
+
+  it('prices with cents stay exact and the lines of a quote add up to the total', async () => {
+    const check = (q: any, servicePrice: number) => {
+      assert.equal(q.servicePrice, servicePrice);
+      assert.equal(Math.round(q.lines.reduce((sum: number, l: any) => sum + l.amount, 0) * 100) / 100, q.total);
+    };
+    const home = await addService(v1, {
+      categoryId: cats['Home Cleaning'], serviceName: 'Window Shine', price: 149.5,
+      pricingOverrides: [{ field: 'extras', key: 'oven', price: 12.35, enabled: true }],
+    });
+    // The card in the app, the page of the service and the booking show the price the vendor typed
+    assert.equal((await call('GET', `/services/${home}`)).json().startingPrice, 149.5);
+    check((await quote('home', homeSel, home)).json().quote, 149.5);
+    const selections = { ...homeSel, cleaningType: 'deep', extras: ['oven'] };
+    const deep = (await quote('home', selections, home, area)).json();
+    check(deep.quote, 273.98); // 149.50 x 1.75 = 261.63, + 12.35
+    assert.equal(deep.quote.total, 295.9); // + 21.92 tax
+    assert.equal(deep.vendors[0].quote.total, 295.9);
+    const placed = await call('POST', '/bookings', { category: 'home', serviceId: home, vendorId, selections, scheduledAt: await freeSlot(vendorId), address: { line: '1 Main St' } }, cust);
+    assert.equal(placed.statusCode, 201, placed.body);
+    assert.deepEqual([placed.json().priceBreakdown.servicePrice, placed.json().amount], [273.98, 295.9]);
+
+    const car = await addService(v1, { categoryId: cats['Car Cleaning'], serviceName: 'Shiny Car', price: 45.5 });
+    const large = (await quote('car', { ...carSel, carType: 'large' }, car)).json().quote;
+    check(large, 68.25);
+    assert.deepEqual(large.lines.slice(0, 2).map((l: any) => l.amount), [45.5, 22.75]);
+
+    const office = await addService(v1, { categoryId: cats['Office Cleaning'], serviceName: 'Tidy Office', price: 99.9 });
+    check((await quote('office', { size: 'small', serviceType: 'deep', restrooms: 4, extras: [] }, office)).json().quote, 224.85); // (99.90 + 2 x 25) x 1.5
   });
 
   it('a service that is switched off can no longer be booked', async () => {

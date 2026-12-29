@@ -77,7 +77,7 @@ The login screen has **no role picker**: the role comes from the account.
 | Topic | Rule |
 |---|---|
 | IDs | UUID strings. Categories and areas must be used by **id** (the screens' hard-coded `'1'`, `'2'` ids go away) |
-| Money | USD numbers (`478`, `35.44`). Show with `$`. Totals are whole dollars |
+| Money | USD numbers (`478`, `35.44`). Show with `$`. Exact to the cent: show the cents when there are any |
 | Dates | `scheduledAt` ISO timestamp. Ready-made display strings: `scheduledDate` (`2026-11-06`) and `scheduledTime` (`10:00 AM`) in the platform time zone |
 | Lists | Plain arrays. Optional `?page=1&limit=50` (limit max 100). Filtering and search are query parameters (`status`, `search`) — do client-side filtering only for tiny lists |
 | Aliases | Where a screen and another screen name the same field differently the API sends both: `amount`/`totalAmount`, `assignedJobs`/`assignedOrders`, `completedJobs`/`completedOrders`, `category`/`categoryName`, `bookingsCount`/`totalBookings`, `zipCode`/`pincode`, `name`/`ownerName` (vendor) |
@@ -193,8 +193,8 @@ Real examples. Full types: `generated/api-types.ts`.
   "scheduledAt": "2026-11-06T10:00:00.000Z", "scheduledDate": "2026-11-06", "scheduledTime": "10:00 AM",
   "address": "123 Main St, Apt 4B", "coordinates": { "lat": 40.75, "lng": -73.98 }, "instructions": "Ring the bell",
   "selections": { "cleaningType": "deep", "bedrooms": "2", "bathrooms": "2", "footage": "large", "extras": ["oven"] },
-  "amount": 478, "totalAmount": 478,
-  "priceBreakdown": { "servicePrice": 438, "platformFee": 5, "tax": 35.44, "total": 478 },
+  "amount": 472.5, "totalAmount": 472.5,
+  "priceBreakdown": { "servicePrice": 437.5, "discount": 0, "platformFee": 0, "taxRate": 0.08, "tax": 35, "total": 472.5 },
   "paymentStatus": "pending", "createdAt": "2026-11-05T05:40:18.887Z" }
 ```
 `serviceBoy*` fields only appear after a service boy is assigned; `cancelReason`/`cancelledBy` only when cancelled. `paymentStatus` is `pending` until payments exist.
@@ -215,10 +215,10 @@ Real examples. Full types: `generated/api-types.ts`.
 ```json
 { "quote": { "category": "home", "currency": "USD", "serviceName": "Deep Cleaning",
              "serviceDetails": "2 Bedrooms, 2 Bathrooms, Large (2,500 - 4,000 sq. ft.) • Extras: Inside Oven",
-             "servicePrice": 438, "platformFee": 5, "tax": 35.44, "total": 478, "lines": [ { "kind": "base", "label": "Deep Cleaning", "amount": 333 } ] },
+             "servicePrice": 437.5, "discount": 0, "taxRate": 0.08, "tax": 35, "total": 472.5, "lines": [ { "kind": "base", "label": "Deep Cleaning", "amount": 332.5 } ] },
   "vendors": [ { "id": "d5819360-…", "businessName": "Sparkle Clean Co", "rating": 0, "totalReviews": 0, "totalBookings": 0,
                  "servicesCount": 1, "isVerified": true, "logo": null,
-                 "quote": { "servicePrice": 438, "total": 478 } } ] }
+                 "quote": { "servicePrice": 437.5, "total": 472.5 } } ] }
 ```
 `quote` = platform reference price. Each vendor carries **its own** `quote` (its price overrides applied); vendors come cheapest first.
 
@@ -341,7 +341,7 @@ Applies to `booking/home/*`, `booking/car/*`, `booking/office/*`.
 
 `GET /pricing/home` (trimmed):
 ```json
-{ "category": "home", "currency": "USD", "serviceBase": 190, "platformFee": 5, "taxRate": 0.08,
+{ "category": "home", "currency": "USD", "serviceBase": 190,
   "fields": [ { "field": "cleaningType", "kind": "single", "required": true,
       "options": [ { "key": "standard", "label": "Standard Cleaning", "type": "multiplier", "value": 1, "requiresQuote": false,
                      "description": "Regular maintenance cleaning to keep your home fresh and tidy.",
@@ -379,7 +379,8 @@ Applies to `booking/home/*`, `booking/car/*`, `booking/office/*`.
 
 Admins can add more options (`PUT /admin/pricing/{category}/{key}`), so a server-rendered list automatically shows them.
 
-* **Prices:** do not hard-code; call the quote endpoint. Formulas: home `round(base × cleaningMultiplier + surcharges + extras)`; car `round(service price × car-type multiplier) + extras`; office `round((size price + restroom surcharge) × service multiplier) + extras`; then `+ platformFee`, `+ tax`.
+* **Prices:** do not hard-code; call the quote endpoint. Formulas (`round2` = to the cent): home `round2(base × cleaningMultiplier) + surcharges + extras`; car `round2(service price × car-type multiplier) + extras`; office `round2((size price + restroom surcharge) × service multiplier) + extras`; then `- coupon`, `+ tax`. There is no platform fee.
+* **Sales tax** depends on the address: send `location`, `city` and `state` with `POST /bookings/quote` and `POST /bookings/coupon`; `POST /bookings` takes them from `address` (and `location` when the address has no position). Until the address is known show the service price and "+ sales tax".
 * Bedroom / bathroom counts may be sent as numbers or strings. Home footage `custom` (over 10,000 sq. ft.) returns `QUOTE_REQUIRED`: send the customer to `POST /quote-requests` (with `category: "home"`).
 * Errors: `400 INVALID_OPTION` (key not in the list), `400 QUOTE_REQUIRED` (e.g. enterprise office).
 
@@ -388,15 +389,15 @@ The customer picks a **vendor**; the vendor assigns the service boy later.
 
 | When | Request | Returns |
 |---|---|---|
-| Screen opens | `POST /bookings/quote` body `{ category, selections, areaId? }` | Quote with `vendors[]` (§3.4) |
+| Screen opens | `POST /bookings/quote` body `{ category, selections, location, city, state, scheduledAt }` | Quote with `vendors[]` (§3.4) |
 
 | Card element (today's name) | Comes from |
 |---|---|
 | name | `vendors[].businessName` |
 | rating, "(n reviews)" | `vendors[].rating`, `vendors[].totalReviews` |
 | jobs completed | `vendors[].totalBookings` |
-| price | `vendors[].quote.total` (already includes fee and tax) |
-| price breakdown text | `vendors[].quote.servicePrice`, `.platformFee`, `.tax` |
+| price | `vendors[].quote.total` (already includes the tax) |
+| price breakdown text | `vendors[].quote.servicePrice`, `.taxRate`, `.tax` |
 | sort "Price" (default) | The list already arrives cheapest first |
 | sort "Rating" | Sort by `rating` desc on the client |
 
@@ -435,11 +436,11 @@ The customer picks a **vendor**; the vendor assigns the service boy later.
 | Service type / details | `serviceName`, `serviceDetails` |
 | Scheduled | `scheduledDate` + `scheduledTime` |
 | Address | `address` |
-| Payment summary | `priceBreakdown.servicePrice`, `.platformFee`, `.tax`, `.total` — replaces the screen's `price + 50` and ₹ |
+| Payment summary | `priceBreakdown.servicePrice`, `.discount`, `.taxRate`, `.tax`, `.total` (`.platformFee` only for bookings from before migration 029) |
 | "Your cleaner" card | Not known yet: a service boy is assigned later by the vendor. Show the vendor (`vendorName`) or hide the card |
 
 * **Create the idempotency key once per attempt** (e.g. a UUID kept in screen state) and reuse it on retry — a double tap or a lost connection then never creates two bookings.
-* The price is recomputed on the server with the chosen vendor's prices; the total shown earlier may differ if prices changed.
+* The price is recomputed on the server with the chosen vendor's prices. Send the `total` the customer saw: when prices changed meanwhile the answer is 409 and nothing is booked.
 * Errors: `409 That time slot is no longer available` (go back to Schedule and refresh slots), `409 This vendor is not accepting bookings right now`, `409 OPTION_UNAVAILABLE`, `400 Please choose a future time slot`.
 * Payment is not part of this step (decision pending); `paymentStatus` is `pending`.
 
@@ -525,7 +526,7 @@ No backend. Keep the simulated chat.
 ```
 | Card / element | Field |
 |---|---|
-| Today's Earnings | `todayRevenue` (completed today; whole USD) |
+| Today's Earnings | `todayRevenue` (completed today; USD with cents) |
 | Today's Bookings | `todayBookings` |
 | Active Services | `totalServices` |
 | Team Members | `totalServiceBoys` |
@@ -868,13 +869,14 @@ Details and status per requirement: [UI_REQUIREMENTS.md](./UI_REQUIREMENTS.md).
 | Admin · Home | `GET /admin/dashboard/stats` | Totals, today / last 7 days, completed-booking revenue, growth % (null when there is nothing to compare) |
 | Admin · Bookings chips | `GET /admin/bookings/counts` | `{ all, pending, confirmed, assigned, on_way, arrived, in_progress, completed, cancelled }` |
 | Admin · Admin Control dialog | `PATCH /admin/bookings/{id}/cancel` `{ reason }`, `/complete` `{ notes? }`, `/reassign` `{ serviceBoyId? \| vendorId?, notes? }`, `/restart` `{ notes? }` | Reassigning to another vendor returns the booking to `pending`; restart works on cancelled or in-flight bookings with a future time |
-| Admin · Settings | `GET /admin/settings`, `PUT /admin/settings` (send only what changes) | Fee, tax, default commission, time zone, booking slots, cancellation window, support contact. USD only |
+| Admin · Settings | `GET /admin/settings`, `PUT /admin/settings` (send only what changes) | Default sales tax, default commission, time zone, booking slots, cancellation window, support contact. USD only |
+| Admin · Sales Tax | `GET /admin/taxes`, `PUT /admin/taxes` `{ city, state, rate }` | Every city with a service area and its rate (0.0825 = 8.25%); `rate: null` = back to the default |
 
 ### 12b. Earnings, notifications, chat, favourites, uploads
 
 | Screen / feature | Endpoint | Notes |
 |---|---|---|
-| Vendor · earnings | `GET /vendor/earnings?period=today\|week\|month\|all` | `{ gross, platformCut, serviceBoyAmount, net, jobs, pending, days[] }`. Gross = service price (no fee or tax) |
+| Vendor · earnings | `GET /vendor/earnings?period=today\|week\|month\|all` | `{ gross, platformCut, serviceBoyAmount, net, jobs, pending, days[] }`. Gross = service price (without tax) |
 | Service boy · Earnings screen | `GET /service-boy/earnings?period=` | `{ total, jobs, days[], recent[] }`: service price of the finished jobs, a record only (the vendor pays personally); `GET /service-boy/stats` also has `todayEarnings`, `weekEarnings`, `monthEarnings`, `todayCompleted`, `weekJobs`, `monthJobs` |
 | Everyone · bell icon, notification lists | `GET /notifications?unread=true`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all` | Same endpoints for every role. `data` holds ids to open the right screen (`bookingId`, `vendorId`, `serviceRequestId`). No push yet: refresh on focus |
 | Customer / vendor / service boy / admin · chat | `GET /bookings/{id}/messages?after=<last createdAt>`, `POST /bookings/{id}/messages` `{ body }` | One thread per booking. Poll every few seconds while the chat is open, passing the last `createdAt` as `after`. The chat screen needs the **booking id** (not a service-boy id) |

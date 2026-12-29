@@ -1,12 +1,13 @@
 // Location: every vendor whose radius (miles) covers the customer is found, and booking uses date, time and place.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 8600 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg10-'));
@@ -77,8 +78,7 @@ describe('services by location', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
-    try { rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 }); } catch { /* cleaned by the OS later */ }
+    await stopPostgres(pg, dataDir);
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
 

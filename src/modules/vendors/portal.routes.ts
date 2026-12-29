@@ -35,16 +35,22 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
   const base = { tags: ['Vendor'], security: bearer };
 
   // ---- Profile ----
+  /** With the commission that counts for this vendor: its own, else the platform's */
+  const profile = async (row: Parameters<typeof toAdminVendor>[0]) => {
+    const vendor = toAdminVendor(row);
+    return { ...vendor, commissionRate: vendor.commissionRate ?? (await getSettings()).commissionPct };
+  };
+
   app.get('/vendor/profile', {
     schema: { ...base, summary: 'My vendor profile', response: { 200: VendorDto, ...errors(401, 403) } },
-  }, async (req) => toAdminVendor(await one('fn_vendor_get_by_id', [req.vendorId])));
+  }, async (req) => profile(await one('fn_vendor_get_by_id', [req.vendorId])));
 
   app.put('/vendor/profile', {
     schema: { ...base, summary: 'Update my vendor profile', body: ProfileBody, response: { 200: VendorDto, ...errors(400, 401, 403) } },
   }, async (req) => {
     const b = req.body;
     if (b.operatingHours !== undefined) await scalar('fn_vendor_set_operating_hours', [req.vendorId, b.operatingHours]);
-    return toAdminVendor(await one('fn_vendor_update_profile', [
+    return profile(await one('fn_vendor_update_profile', [
       req.vendorId, b.businessName ?? null, b.ownerName ?? null, b.phone ?? null, b.description ?? null,
       b.yearsInBusiness == null ? null : Number(b.yearsInBusiness),
     ]));
@@ -119,8 +125,7 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
     return { service, slug };
   };
   const servicePricing = async (service: ServiceRow, slug: Slug) => {
-    const [ruleRows, s] = await Promise.all([loadServiceRules(slug, service), getSettings()]);
-    return describePricing(slug, ruleRows, s.platformFee, s.taxRate);
+    return describePricing(slug, await loadServiceRules(slug, service));
   };
 
   app.get('/vendor/services/:id/pricing', {
@@ -214,13 +219,13 @@ export const vendorPortalRoutes: AppPlugin = async (app) => {
     const b = req.body;
     const temporaryPassword = randomToken(9);
     const boy = toServiceBoy(await one('fn_service_boy_create', [req.vendorId, b.email, await hashPassword(temporaryPassword), b.name, b.phone]));
-    await sendEmail(
+    const mailed = await sendEmail(
       b.email,
       'Your Vega service-boy account',
       `Hi ${b.name},\n\nYour account was created.\nEmail: ${b.email}\nTemporary password: ${temporaryPassword}\n\nYou will be asked to change it on first login.\nApp: ${env.APP_URL}`,
     );
-    // The temporary password is only echoed back outside production (dev/testing convenience)
-    return reply.code(201).send(env.NODE_ENV === 'production' ? boy : { ...boy, temporaryPassword });
+    // In production the vendor only sees the password when the email could not be sent; otherwise nobody would know it
+    return reply.code(201).send(env.NODE_ENV === 'production' && mailed ? boy : { ...boy, temporaryPassword });
   });
 
   app.get('/vendor/service-boys/:id', {

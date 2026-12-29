@@ -71,13 +71,14 @@ Rules:
 - FR-CAT-5 Promotions/banners for the home carousel.
 
 ### 3.4 Pricing and quotes (FR-PRC)
-- FR-PRC-1 Single server-side pricing engine. Inputs: category, selections (cleaning type, bedrooms, bathrooms, size, extras, car type, etc.). Output: line items, platform fee, tax, total.
+- FR-PRC-1 Single server-side pricing engine. Inputs: category, selections (cleaning type, bedrooms, bathrooms, size, extras, car type, etc.). Output: line items, sales tax, total. No platform fee (decided December 2026).
 - FR-PRC-2 Rules in `pricing_rules` (fixed, multiplier, surcharge), editable by admin, versioned.
-- FR-PRC-3 Defaults from `pricing.ts`: platform fee $5, tax 8%, home base $190 service price, multipliers (standard 1.0, deep 1.75, move-in/out 2.0), bedroom, bathroom, size, extras; car and office tables likewise.
+- FR-PRC-3 Defaults from `pricing.ts`: home base $190 service price, multipliers (standard 1.0, deep 1.75, move-in/out 2.0), bedroom, bathroom, size, extras; car and office tables likewise.
 - FR-PRC-4 Selections flagged "custom quote" (5+ bedrooms, over 5,000 sq ft) return `requiresQuote: true`; booking is created in `quote_requested` state for admin/vendor follow-up.
 - FR-PRC-5 Booking stores the full price breakdown. Later rule changes never alter existing bookings.
 - FR-PRC-6 Client totals are never trusted; the server recomputes at booking time.
 - FR-PRC-7 Promo codes: percent or fixed, validity window, usage limit.
+- FR-PRC-8 Sales tax (GST): the admin sets the rate of each city; cities without one have the rate for all other cities (8% until changed). The address of the service decides (decided December 2026).
 
 ### 3.5 Booking lifecycle (FR-BKG)
 - FR-BKG-1 Quote: selections to line items plus list of eligible cleaners (vendor/service, price, rating, badges, available slots).
@@ -142,7 +143,7 @@ pending -> rejected (vendor) ; any pre-start state -> cancelled
 - FR-ADM-3 Users, vendors (approve/reject/suspend/reactivate), service boys, services (approve/reject), categories, areas, bookings (status override), complaints.
 - FR-ADM-4 Add vendor directly (add-vendor screen).
 - FR-ADM-5 Reports: bookings, revenue, vendors, filtered by date range; CSV export.
-- FR-ADM-6 Platform settings: platform fee, tax rate, commission, cancellation window, expiry time.
+- FR-ADM-6 Platform settings: sales tax per city, commission, cancellation window, expiry time.
 - FR-ADM-7 Audit log of all admin actions.
 
 ## 4. Non-Functional Requirements

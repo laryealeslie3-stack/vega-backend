@@ -18,7 +18,7 @@ Generated, always-current references: [endpoint catalogue](./generated/endpoints
 | Filtering | Query parameters, e.g. `?status=pending&search=acme` |
 | Identifiers | UUIDs. Bookings also have a human code `VOP########` |
 | Dates and times | ISO 8601 timestamps (UTC). Convenience fields `scheduledDate` / `scheduledTime` are rendered in the platform time zone |
-| Money | USD, numbers with two decimals; totals are rounded to whole dollars as in the original price formula |
+| Money | USD, numbers with two decimals. Prices, tax and total are exact to the cent, so the lines of a quote always add up |
 | Idempotency | `Idempotency-Key` header on `POST /bookings` |
 | Documentation | OpenAPI 3 generated from the route schemas |
 
@@ -156,7 +156,9 @@ flowchart LR
 * **Payments:** card payments go through Stripe (`src/modules/payments`). The database functions of `023_payments.sql` decide what a payment means for a booking; every step can safely run twice, because the app, the webhook and the minute check may report the same payment. A card booking waits as `payment_pending`, holds its slot and is invisible to vendors and admins until it is paid. Cash is recorded by the vendor or service boy. Vendors are paid outside the app (`GET /admin/vendor-balances`).
 * **Coupons:** table `promotions` (`024_coupons.sql`, `src/modules/coupons`). `fn_coupon_check` holds all rules and is used both by `POST /bookings/coupon` (shows the price) and by `fn_booking_create`, which locks the coupon so its limits hold when several people book at once. A use is a booking that is not cancelled. The discount lowers the service price before tax and is paid by Vega: earnings are counted from the full service price.
 * **Reserved tables:** wallet, complaints, job media/issues exist in the schema for later modules.
-* **Settings** live in `platform_settings` (`platform_fee`, `tax_rate`, `timezone`, `booking_slots`, ...).
+* **Sales tax:** the admin sets a rate per city (`city_taxes`, `029_sales_tax_by_city.sql`, `GET/PUT /admin/taxes`); cities without one have the setting `tax_rate`. `fn_tax_rate` finds the rate at an address: its own city as the admin sees it in the list, else (a suburb that is not in the list) the city whose service area it lies in, else (position not known) the city the vendor works in. A booking keeps the rate it was made with (`bookings.tax_rate`).
+* **No platform fee** since migration 029. `bookings.platform_fee` is 0; only bookings from before have one, so their lines still add up.
+* **Settings** live in `platform_settings` (`tax_rate`, `timezone`, `booking_slots`, ...).
 
 ## 5. API design by area
 
@@ -168,7 +170,7 @@ Full, always-current list: [generated/endpoints.md](./generated/endpoints.md).
 | Customer | `GET /pricing/{category}`, `POST /bookings/quote`, `GET /vendors/{id}/availability`, `POST /bookings`, `GET /bookings`, `PUT /me/location`, `/me/addresses`, `POST /quote-requests` |
 | Vendor | `POST /vendor/register`, `GET /vendor/dashboard`, `PATCH /vendor/store-status`, `GET /vendor/bookings`, `PATCH /vendor/bookings/{id}/accept / reject / assign`, `/vendor/service-requests`, `/vendor/service-boys`, `PUT /vendor/pricing/{category}/{key}` |
 | Service boy | `GET /service-boy/jobs/assigned`, `PATCH /service-boy/jobs/{id}/accept / decline / status / complete`, `PATCH /service-boy/status`, `POST /service-boy/location` |
-| Admin | `GET/PATCH /admin/vendors…`, `/admin/vendor-requests`, `/admin/service-requests`, `/admin/categories`, `/admin/areas`, `PUT /admin/pricing/{category}/{key}`, `/admin/bookings`, `/admin/users`, `/admin/service-boys` |
+| Admin | `GET/PATCH /admin/vendors…`, `/admin/vendor-requests`, `/admin/service-requests`, `/admin/categories`, `/admin/areas`, `/admin/taxes`, `PUT /admin/pricing/{category}/{key}`, `/admin/bookings`, `/admin/users`, `/admin/service-boys` |
 
 ### 5.1 Example: price a booking, then place it
 
@@ -180,9 +182,9 @@ Authorization: Bearer <token>
   "selections": { "cleaningType": "deep", "bedrooms": "2", "bathrooms": "2", "footage": "large", "extras": ["oven"] } }
 ```
 ```json
-{ "quote":   { "servicePrice": 438, "platformFee": 5, "tax": 35.44, "total": 478, "currency": "USD", "lines": [ "..." ] },
+{ "quote":   { "servicePrice": 437.5, "taxRate": 0.08, "tax": 35, "total": 472.5, "currency": "USD", "lines": [ "..." ] },
   "vendors": [ { "id": "…", "businessName": "Store 1", "rating": 4.8,
-                 "quote": { "servicePrice": 400, "total": 437 } } ] }
+                 "quote": { "servicePrice": 400, "total": 432 } } ] }
 ```
 ```http
 POST /api/v1/bookings
@@ -247,10 +249,10 @@ stateDiagram-v2
 Rules live in `pricing_rules` (seeded from the app's `pricing.ts`, USD) with text fields for the screens (description, included list, duration, example car models).
 
 ```
-servicePrice = round( base × multiplier + Σ surcharges + Σ extras )
-subtotal     = servicePrice + platform fee            (default $5)
-tax          = round2( subtotal × tax rate )          (default 8%)
-total        = round( subtotal + tax )
+servicePrice = round2( base × multiplier ) + Σ surcharges + Σ extras
+taxable      = servicePrice − coupon discount
+tax          = round2( taxable × sales tax rate )     (of the city of the address, set by the admin)
+total        = taxable + tax                          (exact, charged to the card)
 ```
 
 | Category | Required choices | Multiplier comes from |

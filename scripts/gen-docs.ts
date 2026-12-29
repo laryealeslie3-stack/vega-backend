@@ -3,11 +3,12 @@
 //   database.md   — tables, relationships (Mermaid ERDs per domain) and the DB function catalogue,
 //                   read from a throwaway PostgreSQL that has all migrations applied
 // Usage: npm run docs:gen
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import { applySql } from './apply-sql';
+import { stopPostgres } from './stop-postgres';
 import { DB_SCHEMA } from '../src/config/schema';
 
 const OUT = path.resolve(process.cwd(), 'docs', 'generated');
@@ -193,12 +194,7 @@ async function database() {
   const views = (await c.query(`SELECT table_name FROM information_schema.views WHERE table_schema='${DB_SCHEMA}' AND table_name LIKE 'v\\_%' ORDER BY 1`)).rows.map((r) => r.table_name as string);
   const migrations = (await c.query(`SELECT version FROM ${DB_SCHEMA}.schema_migrations ORDER BY version`)).rows.map((r) => r.version as string);
   await c.end();
-  await Promise.race([pg.stop().catch(() => undefined), new Promise((r) => setTimeout(r, 20000))]);
-  try {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-  } catch {
-    /* ignore */
-  }
+  await stopPostgres(pg, dir);
 
   const pkSet = new Set(pks.map((r) => `${r.table_name}.${r.column_name}`));
   const fkSet = new Map(fks.map((r) => [`${r.child}.${r.child_col}`, r.parent as string]));

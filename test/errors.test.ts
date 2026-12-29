@@ -1,11 +1,12 @@
 // Database problems must be reported clearly (not as a mysterious bare 500).
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 8100 + Math.floor(Math.random() * 90);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg7-'));
@@ -26,12 +27,7 @@ describe('database problems are reported clearly', () => {
   after(async () => {
     await app?.close();
     await pool?.end().catch(() => undefined);
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* temp folder is cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
 

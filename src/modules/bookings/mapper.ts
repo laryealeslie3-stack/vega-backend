@@ -12,15 +12,17 @@ function fullAddress(a: { city?: string; state?: string; pincode?: string } | nu
 }
 
 export interface Settings {
-  platformFee: number;
+  /** Sales tax of the cities without a rate of their own */
   taxRate: number;
   timezone: string;
+  /** Percent of the service price, for vendors without a rate of their own */
+  commissionPct: number;
 }
 
 export async function getSettings(): Promise<Settings> {
   const list = await rows<{ key: string; value: unknown }>('fn_platform_settings');
   const m = Object.fromEntries(list.map((r) => [r.key, r.value]));
-  return { platformFee: Number(m.platform_fee ?? 5), taxRate: Number(m.tax_rate ?? 0.08), timezone: String(m.timezone ?? 'UTC') };
+  return { taxRate: Number(m.tax_rate ?? 0.08), timezone: String(m.timezone ?? 'UTC'), commissionPct: Number(m.commission_pct ?? 15) };
 }
 
 const dateOf = (iso: Date | string, tz: string) =>
@@ -65,7 +67,7 @@ export function toBooking(row: Row, tz: string) {
     amount: row.total,
     totalAmount: row.total,
     finalAmount: row.total,
-    priceBreakdown: { servicePrice: row.subtotal, discount: row.discount, platformFee: row.platformFee, tax: row.tax, total: row.total },
+    priceBreakdown: { servicePrice: row.subtotal, discount: row.discount, platformFee: row.platformFee, taxRate: row.taxRate, tax: row.tax, total: row.total },
     paymentStatus: PAYMENT[row.paymentStatus] ?? 'pending',
     paymentMethod: row.paymentMethod as 'card' | 'after_service',
     couponCode: row.couponCode ?? undefined,
@@ -117,8 +119,10 @@ export function toJob(row: Row, tz: string) {
     paymentStatus: b.paymentStatus,
     paidWith: b.paidWith,
     amountToCollect: b.paymentStatus === 'pending' && b.status !== 'cancelled' ? b.totalAmount : 0,
+    tax: b.priceBreakdown.tax,
     distanceKm,
-    distance: distanceKm == null ? null : `${distanceKm} km`,
+    // the app is used in the USA
+    distance: distanceKm == null ? null : `${Math.max(0.1, Math.round((distanceKm / 1.609344) * 10) / 10)} mi`,
     acceptedAt: row.serviceBoyAcceptedAt ?? undefined,
     startedAt: b.startedAt,
     completedAt: b.completedAt,

@@ -9,11 +9,14 @@ import { strictLimit } from '../../plugins/security';
 import { stripe } from '../../utils/stripe';
 import { settlePayments } from '../payments/service';
 import { getSettings, toBooking } from './mapper';
-import { computeQuote, describePricing, loadRules, loadVendorRules, withCoupon, type Quote, type Selections, type Slug } from './pricing';
+import { computeQuote, describePricing, loadRules, loadVendorRules, taxRateAt, withCoupon, type Place, type Quote, type Selections, type Slug } from './pricing';
 import { AppError } from '../../utils/errors';
 import { flowOf, loadService, applyService, loadServiceRules, quoteService, servicesNear, type ServiceRow } from './service-pricing';
 import { ReviewSummaryDto } from '../../schemas/booking';
 import { ApplyCouponBody, AvailabilityQuery, CancelBody, CategoryParams, RescheduleBody, ReviewBody, ReviewsQuery, CategorySlug, CreateBookingBody, MyBookingsQuery, QuoteBody, SlotsQuery, VendorIdParams } from './schemas';
+
+/** The database functions still take the platform fee there was until migration 029 */
+const NO_FEE = 0;
 
 /** Customer side of bookings. Prices, slots and vendors are public to browse; placing and viewing bookings needs a customer login. */
 export const bookingRoutes: AppPlugin = async (app) => {
@@ -21,16 +24,16 @@ export const bookingRoutes: AppPlugin = async (app) => {
   const priv = { tags: ['Bookings'], security: bearer };
 
   /** Price of a vendor service for the chosen options */
-  const serviceQuote = async (id: string, category: string, selections: Selections): Promise<{ service: ServiceRow; quote: ReturnType<typeof computeQuote>; timezone: string }> => {
-    const [service, s] = await Promise.all([loadService(id), getSettings()]);
+  const serviceQuote = async (id: string, category: string, selections: Selections, place: Place): Promise<{ service: ServiceRow; quote: Quote }> => {
+    const service = await loadService(id);
     const slug = flowOf(service.categoryKey);
     if ((slug ?? 'service') !== category) throw new AppError(400, 'VALIDATION_ERROR', 'This service belongs to another category');
-    const rules = slug ? await loadServiceRules(slug, service) : [];
-    return { service, quote: quoteService(service, slug, selections, rules, s.platformFee, s.taxRate), timezone: s.timezone };
+    const [rules, taxRate] = await Promise.all([slug ? loadServiceRules(slug, service) : [], taxRateAt(place, service.vendorId)]);
+    return { service, quote: quoteService(service, slug, selections, rules, taxRate) };
   };
 
   type Vendor = { id: string; rating: number; businessName: string; totalReviews: number };
-  type Offer = Vendor & { quote: ReturnType<typeof computeQuote>; serviceId?: string; serviceName?: string };
+  type Offer = Vendor & { quote: Quote; serviceId?: string; serviceName?: string };
 
   /** Computes a price, or null when the vendor switched one of the chosen options off */
   const offered = <T>(price: () => T): T | null => {
@@ -53,8 +56,7 @@ export const bookingRoutes: AppPlugin = async (app) => {
     },
   }, async (req) => {
     const slug = req.params.category as Slug;
-    const [rules, s] = await Promise.all([loadRules(slug), getSettings()]);
-    return describePricing(slug, rules, s.platformFee, s.taxRate);
+    return describePricing(slug, await loadRules(slug));
   });
 
   app.get('/services/:id/pricing', {
@@ -69,9 +71,8 @@ export const bookingRoutes: AppPlugin = async (app) => {
     const service = await loadService(req.params.id);
     const slug = flowOf(service.categoryKey);
     if (!slug) throw notFound('This service has a fixed price and no options');
-    const [rules, s] = await Promise.all([loadServiceRules(slug, service), getSettings()]);
-    const offered = rules.filter((r) => r.isEnabled !== false).map(({ isEnabled: _e, platformValue: _p, isCustomized: _c, ...r }) => r);
-    return describePricing(slug, offered, s.platformFee, s.taxRate);
+    const rules = await loadServiceRules(slug, service);
+    return describePricing(slug, rules.filter((r) => r.isEnabled !== false).map(({ isEnabled: _e, platformValue: _p, isCustomized: _c, ...r }) => r));
   });
 
   // Flow steps configuration for dynamic booking flows
@@ -112,10 +113,9 @@ export const bookingRoutes: AppPlugin = async (app) => {
     },
   }, async (req) => {
     const slug = req.params.category as Slug;
-    const [byVendor, s] = await Promise.all([loadVendorRules(slug, [req.params.id]), getSettings()]);
-    const rules = byVendor.get(req.params.id);
+    const rules = (await loadVendorRules(slug, [req.params.id])).get(req.params.id);
     if (!rules) throw notFound('This service is not available for booking');
-    return describePricing(slug, rules, s.platformFee, s.taxRate);
+    return describePricing(slug, rules);
   });
 
   app.get('/vendors/:id/availability', {
@@ -159,7 +159,7 @@ export const bookingRoutes: AppPlugin = async (app) => {
       ...pub,
       summary: 'Price a booking and list the vendors that can do it',
       description:
-        'No login needed, so guests can compare prices. The server always computes the price. `QUOTE_REQUIRED` (400) means the chosen option (e.g. an enterprise office) needs a custom quote. ' +
+        'No login needed, so guests can compare prices. The server always computes the price. The sales tax depends on the address: send `location` and its `city` and `state`. `QUOTE_REQUIRED` (400) means the chosen option (e.g. an enterprise office) needs a custom quote. ' +
         'With `serviceId` the quote uses that vendor service and `vendors` holds only its vendor (empty when the vendor is closed or does not offer it in the area).',
       body: QuoteBody,
       response: { 200: QuoteResponse, ...errors(400, 404, 409, 429) },
@@ -172,7 +172,7 @@ export const bookingRoutes: AppPlugin = async (app) => {
       return new Set(ids.filter((id) => !free.has(id)));
     };
     if (serviceId) {
-      const { service, quote } = await serviceQuote(serviceId, category, selections as Selections);
+      const { service, quote } = await serviceQuote(serviceId, category, selections as Selections, req.body);
       const inArea = location
         ? await scalar<boolean>('fn_service_near', [service.id, location.latitude, location.longitude])
         : !areaId || service.areaIds.includes(areaId);
@@ -184,8 +184,8 @@ export const bookingRoutes: AppPlugin = async (app) => {
       };
     }
     if (category === 'service') throw new AppError(400, 'VALIDATION_ERROR', 'serviceId is required');
-    const [rules, s] = await Promise.all([loadRules(category), getSettings()]);
-    const quote = computeQuote(category, selections as Selections, rules, s.platformFee, s.taxRate);
+    const [rules, taxRate] = await Promise.all([loadRules(category), taxRateAt(req.body, null)]);
+    const quote = computeQuote(category, selections as Selections, rules, taxRate);
     const candidates = await rows<Vendor>('fn_vendors_for_booking', [quote.categoryId, location ? null : areaId ?? null]);
     const byVendor = await loadVendorRules(category, candidates.map((v) => v.id));
     let offers: Offer[];
@@ -197,14 +197,16 @@ export const bookingRoutes: AppPlugin = async (app) => {
         const vendor = vendorById.get(service.vendorId);
         const vendorRules = byVendor.get(service.vendorId);
         if (!vendor || !vendorRules) continue;
-        const own = offered(() => quoteService(service, category, selections as Selections, applyService(category, vendorRules, service), s.platformFee, s.taxRate));
+        const own = offered(() => quoteService(service, category, selections as Selections, applyService(category, vendorRules, service), taxRate));
         const current = best.get(vendor.id);
         if (own && (!current || own.total < current.quote.total)) best.set(vendor.id, { ...vendor, quote: own, serviceId: service.id, serviceName: service.name });
       }
       offers = [...best.values()];
     } else {
-      offers = candidates.flatMap((v) => {
-        const own = offered(() => computeQuote(category, selections as Selections, byVendor.get(v.id) ?? rules, s.platformFee, s.taxRate));
+      // The place is not known: each vendor with the tax where it works, as in a booking
+      const rates = await Promise.all(candidates.map((v) => taxRateAt(req.body, v.id)));
+      offers = candidates.flatMap((v, i) => {
+        const own = offered(() => computeQuote(category, selections as Selections, byVendor.get(v.id) ?? rules, rates[i]));
         return own ? [{ ...v, quote: own }] : [];
       });
     }
@@ -223,25 +225,24 @@ export const bookingRoutes: AppPlugin = async (app) => {
 
   /** The price of an order, with its coupon. `key`: the same booking sent again is not a second use of the coupon. */
   const orderQuote = async (
-    b: { category: Slug | 'service'; serviceId?: string; vendorId: string; selections: unknown; couponCode?: string }, userId: string, key: string | null = null,
+    b: { category: Slug | 'service'; serviceId?: string; vendorId: string; selections: unknown; couponCode?: string }, place: Place, userId: string, key: string | null = null,
   ) => {
-    const s = await getSettings();
     let quote: Quote;
     if (b.serviceId) {
-      const r = await serviceQuote(b.serviceId, b.category, b.selections as Selections);
+      const r = await serviceQuote(b.serviceId, b.category, b.selections as Selections, place);
       if (r.service.vendorId !== b.vendorId) throw new AppError(400, 'VALIDATION_ERROR', 'This service belongs to another vendor');
       quote = r.quote;
     } else {
       if (b.category === 'service') throw new AppError(400, 'VALIDATION_ERROR', 'serviceId is required');
-      const [platformRules, byVendor] = await Promise.all([loadRules(b.category), loadVendorRules(b.category, [b.vendorId])]);
+      const [platformRules, byVendor, taxRate] = await Promise.all([loadRules(b.category), loadVendorRules(b.category, [b.vendorId]), taxRateAt(place, b.vendorId)]);
       // the booking is priced with the chosen vendor's own prices (platform default where it set none)
-      quote = computeQuote(b.category, b.selections as Selections, byVendor.get(b.vendorId) ?? platformRules, s.platformFee, s.taxRate);
+      quote = computeQuote(b.category, b.selections as Selections, byVendor.get(b.vendorId) ?? platformRules, taxRate);
     }
-    if (!b.couponCode) return { quote, timezone: s.timezone, promotionId: null };
+    if (!b.couponCode) return { quote, promotionId: null };
     const coupon = (await one<{ promotionId: string; code: string; discount: number }>('fn_coupon_check', [
-      b.couponCode, userId, quote.categoryId, quote.servicePrice, quote.platformFee, key,
+      b.couponCode, userId, quote.categoryId, quote.servicePrice, NO_FEE, key,
     ]))!;
-    return { quote: withCoupon(quote, coupon, s.taxRate), timezone: s.timezone, promotionId: coupon.promotionId };
+    return { quote: withCoupon(quote, coupon), promotionId: coupon.promotionId };
   };
 
   // ---- Customer ----
@@ -258,7 +259,7 @@ export const bookingRoutes: AppPlugin = async (app) => {
         body: ApplyCouponBody,
         response: { 200: QuoteDto, ...errors(400, 401, 403, 404, 409, 429) },
       },
-    }, async (req) => (await orderQuote(req.body, req.auth!.id)).quote);
+    }, async (req) => (await orderQuote(req.body, req.body, req.auth!.id)).quote);
 
     c.post('/bookings', {
       schema: {
@@ -267,7 +268,8 @@ export const bookingRoutes: AppPlugin = async (app) => {
         description:
           'Status starts as `pending`; the vendor accepts it and assigns a service boy. The price is recomputed on the server. ' +
           'Send an `Idempotency-Key` header to make retries safe. With `paymentMethod: card` it starts as `payment_pending` and is placed once it is paid (`POST /bookings/{id}/pay`). ' +
-          'With `serviceId` the booking is for that vendor service: its name and its prices.',
+          'With `serviceId` the booking is for that vendor service: its name and its prices. ' +
+          'The sales tax is the one at `address`. Send the `total` the customer saw: 409 when the price is another one by now.',
         body: CreateBookingBody,
         response: { 201: BookingDto, ...errors(400, 401, 403, 404, 409) },
       },
@@ -275,17 +277,18 @@ export const bookingRoutes: AppPlugin = async (app) => {
       const b = req.body;
       if (b.paymentMethod === 'card') stripe(); // says so at once when card payments are not set up
       const key = typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'].slice(0, 100) : null;
-      const { quote: q, timezone, promotionId } = await orderQuote(b, req.auth!.id, key);
       const { latitude, longitude } = b.address;
+      const place = { city: b.address.city, state: b.address.state, location: latitude !== undefined && longitude !== undefined ? { latitude, longitude } : b.location };
+      const [{ quote: q, promotionId }, { timezone }] = await Promise.all([orderQuote(b, place, req.auth!.id, key), getSettings()]);
       if (latitude !== undefined && longitude !== undefined && !(await scalar<boolean>('fn_vendor_covers', [b.vendorId, b.serviceId ?? null, latitude, longitude]))) {
         throw new AppError(409, 'OUTSIDE_SERVICE_AREA', 'This vendor does not serve the selected address. Please choose another address or vendor.');
       }
       const created = await one('fn_booking_create', [
         req.auth!.id, q.categoryId, b.vendorId, q.serviceName, q.serviceDetails, b.scheduledAt,
-        JSON.stringify(b.address), b.address.latitude ?? null, b.address.longitude ?? null, b.instructions ?? null,
-        JSON.stringify(b.selections), q.servicePrice, q.platformFee, q.tax, q.total, q.pricingVersion,
+        JSON.stringify(b.address), latitude ?? null, longitude ?? null, b.instructions ?? null,
+        JSON.stringify(b.selections), q.servicePrice, NO_FEE, q.tax, q.total, q.pricingVersion,
         JSON.stringify(q.lines), key, b.serviceId ?? null, b.paymentMethod,
-        promotionId, q.discount,
+        promotionId, q.discount, q.taxRate, b.total ?? null,
       ]);
       return reply.code(201).send(toBooking(created!, timezone));
     });

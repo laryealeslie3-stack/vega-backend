@@ -1,12 +1,13 @@
 // Bookings core: pricing, quote, slots, place booking, vendor accept/reject/assign, service-boy job flow, admin list.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 6800 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg4-'));
@@ -85,12 +86,7 @@ describe('bookings core', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* temp folder is cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     // a slow Postgres shutdown must not keep the test process alive
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
@@ -99,8 +95,6 @@ describe('bookings core', () => {
     const p = (await call('GET', '/pricing/home')).json();
     assert.equal(p.currency, 'USD');
     assert.equal(p.serviceBase, 190);
-    assert.equal(p.platformFee, 5);
-    assert.equal(p.taxRate, 0.08);
     const fields = Object.fromEntries(p.fields.map((f: any) => [f.field, f]));
     assert.deepEqual(Object.keys(fields).sort(), ['bathrooms', 'bedrooms', 'cleaningType', 'extras', 'footage']);
     assert.equal(fields.cleaningType.options.find((o: any) => o.key === 'deep').value, 1.75);
@@ -110,15 +104,15 @@ describe('bookings core', () => {
     assert.equal((await call('GET', '/pricing/garden')).statusCode, 400);
   });
 
-  it('quote: same formula as pricing.ts (base x multiplier + surcharges + extras, + $5 fee, + 8% tax)', async () => {
+  it('quote: same formula as pricing.ts (base x multiplier + surcharges + extras, + 8% tax)', async () => {
     const q = async (body: unknown) => call('POST', '/bookings/quote', body, custA);
-    // 190 -> 190 + 5 = 195 -> tax 15.60 -> 210.60 -> 211 (= calculateAllInclusive(190))
+    // 190; tax 15.20; total 205.20
     const std = (await q(home)).json();
     assert.equal(std.quote.servicePrice, 190);
-    assert.equal(std.quote.tax, 15.6);
-    assert.equal(std.quote.total, 210.6);
+    assert.equal(std.quote.tax, 15.2);
+    assert.equal(std.quote.total, 205.2);
     assert.equal(std.quote.serviceName, 'Standard Cleaning');
-    assert.deepEqual(std.quote.lines.map((l: any) => l.kind), ['base', 'fee', 'tax']);
+    assert.deepEqual(std.quote.lines.map((l: any) => l.kind), ['base', 'tax']);
     assert.equal(std.vendors.length, 1);
     assert.equal(std.vendors[0].businessName, 'Sparkle');
     assert.equal(std.vendors[0].name, 'Sparkle'); // = businessName
@@ -127,17 +121,17 @@ describe('bookings core', () => {
     assert.equal(std.vendors[0].isAvailable, true);
     assert.equal(std.vendors[0].isOpen, true);
 
-    // deep 190*1.75=332.5 + 20 (2 BR) + 15 (2 BA) + 50 (large) + 20 (oven) = 437.5 -> 438; +5 = 443; tax 35.44; total 478
+    // deep 190*1.75=332.5 + 20 (2 BR) + 15 (2 BA) + 50 (large) + 20 (oven) = 437.50; tax 35.00; total 472.50
     const deep = (await q({ category: 'home', selections: { cleaningType: 'deep', bedrooms: '2', bathrooms: '2', footage: 'large', extras: ['oven'] } })).json();
-    assert.equal(deep.quote.servicePrice, 438);
-    assert.equal(deep.quote.tax, 35.44);
-    assert.equal(deep.quote.total, 478.44);
+    assert.equal(deep.quote.servicePrice, 437.5);
+    assert.equal(deep.quote.tax, 35);
+    assert.equal(deep.quote.total, 472.5);
     assert.equal(deep.quote.serviceDetails, '2 Bedrooms, 2 Bathrooms, Large (2,500 - 4,000 sq. ft.) • Extras: Inside Oven');
 
-    // car (as the screens): Full Cleaning $79 x SUV 1.35 = 106.65 -> 107; + $5 fee, 8% tax = 120.96 -> 121
+    // car (as the screens): Full Cleaning $79 x SUV 1.35 = 106.65; + 8% tax 8.53 = 115.18
     const car = (await q({ category: 'car', selections: { carType: 'suv', serviceType: 'full', extras: [] } })).json();
-    assert.equal(car.quote.servicePrice, 107);
-    assert.equal(car.quote.total, 120.96);
+    assert.equal(car.quote.servicePrice, 106.65);
+    assert.equal(car.quote.total, 115.18);
     assert.equal(car.vendors.length, 0); // no vendor offers Car Cleaning
 
     assert.equal((await q({ category: 'office', selections: { size: 'enterprise', serviceType: 'standard', extras: [] } })).json().code, 'QUOTE_REQUIRED');
@@ -165,7 +159,7 @@ describe('bookings core', () => {
     const b = r.json();
     assert.match(b.bookingId, /^VOP\d{8}$/);
     assert.equal(b.status, 'pending');
-    assert.equal(b.amount, 210.6);
+    assert.equal(b.amount, 205.2);
     assert.equal(b.paymentStatus, 'pending');
     assert.equal(b.scheduledDate, day);
     assert.equal(b.scheduledTime, '10:00 AM');
@@ -173,10 +167,10 @@ describe('bookings core', () => {
     assert.equal(b.vendorName, 'Sparkle');
     assert.equal(b.serviceBoyName, undefined);
     assert.equal(b.categoryName, 'Home Cleaning');
-    assert.equal(b.finalAmount, 210.6);
+    assert.equal(b.finalAmount, 205.2);
     assert.equal(b.city, 'New York');
     assert.equal(b.notes, b.instructions);
-    assert.deepEqual(b.priceBreakdown, { servicePrice: 190, discount: 0, platformFee: 5, tax: 15.6, total: 210.6 });
+    assert.deepEqual(b.priceBreakdown, { servicePrice: 190, discount: 0, platformFee: 0, taxRate: 0.08, tax: 15.2, total: 205.2 });
     b1 = b.id;
     // a retry with the same Idempotency-Key does not create a second booking
     const again = await call('POST', '/bookings', order('10:00'), custA, { 'idempotency-key': `k-${stamp}` });
@@ -215,7 +209,9 @@ describe('bookings core', () => {
   });
 
   it('vendor: list, counts, accept; cannot assign before accepting', async () => {
-    assert.equal((await call('GET', '/vendor/bookings?status=pending', undefined, vendorToken)).json().length, 2);
+    const pending = (await call('GET', '/vendor/bookings?status=pending', undefined, vendorToken)).json();
+    assert.equal(pending.length, 2);
+    assert.ok(pending[0].scheduledAt <= pending[1].scheduledAt); // the next one first
     assert.equal((await call('GET', '/vendor/bookings?status=active', undefined, vendorToken)).json().length, 0); // none confirmed yet
     assert.equal((await call('GET', '/vendor/bookings?status=pending,confirmed', undefined, vendorToken)).json().length, 2);
     assert.equal((await call('GET', '/vendor/bookings?status=bogus', undefined, vendorToken)).statusCode, 400);
@@ -286,7 +282,8 @@ describe('bookings core', () => {
     await call('POST', '/service-boy/location', { latitude: 40.75, longitude: -73.99 }, boy1Token);
     const dist = (await call('GET', `/service-boy/jobs/${b1}`, undefined, boy1Token)).json();
     assert.ok(dist.distanceKm > 0 && dist.distanceKm < 15, `distance ${dist.distanceKm}`);
-    assert.match(dist.distance, /^\d+(\.\d)? km$/);
+    assert.match(dist.distance, /^\d+(\.\d)? mi$/);
+    assert.ok(parseFloat(dist.distance) < dist.distanceKm); // a mile is longer than a kilometer
 
     assert.equal((await call('PATCH', `/service-boy/jobs/${b1}/complete`, {}, boy1Token)).statusCode, 409); // not started
     assert.equal((await order_('in_progress')).statusCode, 409); // not arrived
@@ -299,6 +296,8 @@ describe('bookings core', () => {
     assert.equal((await call('GET', '/service-boy/jobs/completed', undefined, boy1Token)).json().length, 1);
     assert.equal((await call('GET', '/service-boy/profile', undefined, boy1Token)).json().completedJobs, 1);
     assert.equal((await call('GET', '/bookings?tab=previous', undefined, custA)).json()[0].status, 'completed');
+    const all = (await call('GET', '/vendor/bookings', undefined, vendorToken)).json();
+    assert.deepEqual(all.map((b: { id: string }) => b.id), [b2, b1]); // what is still to do comes before what is done
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM job_notes')).rows[0].n, 1);
     assert.ok((await pool.query('SELECT count(*)::int AS n FROM booking_events WHERE booking_id = $1', [b1])).rows[0].n >= 7);
   });
@@ -349,7 +348,7 @@ describe('bookings core', () => {
   it('the vendor dashboard figures use real data (completed bookings and revenue)', async () => {
     const v = (await call('GET', '/vendor/profile', undefined, vendorToken)).json();
     assert.equal(v.totalBookings, 4);
-    assert.equal(v.totalRevenue, 210.6);
+    assert.equal(v.totalRevenue, 205.2);
     assert.equal(v.totalServiceBoys, 2);
   });
 
@@ -363,15 +362,15 @@ describe('bookings core', () => {
     assert.equal(d.totalLocations, 1);
     assert.equal(d.totalServices, 0); // live services come from approved service requests
     assert.equal(d.todayBookings, 0); // the test bookings are tomorrow or later
-    assert.equal(d.todayRevenue, 210.6); // b1 was completed just now
-    assert.equal(d.weekRevenue, 210.6);
-    assert.equal(d.totalRevenue, 210.6);
+    // b1 was completed just now. What the vendor earns: 190 without the 15% of the platform, and never the tax the customer paid
+    const { net } = (await call('GET', '/vendor/earnings?period=today', undefined, vendorToken)).json();
+    assert.deepEqual([net, d.todayRevenue, d.weekRevenue, d.totalRevenue], [161.5, 161.5, 161.5, 161.5]);
     assert.equal(d.averageRating, 0);
     assert.equal(d.recentBookings.length, 4);
     assert.equal(d.recentBookings[0].status, 'cancelled'); // newest first
     const stats = (await call('GET', '/vendor/stats', undefined, vendorToken)).json();
     assert.equal(stats.recentBookings, undefined);
-    assert.equal(stats.totalRevenue, 210.6);
+    assert.equal(stats.totalRevenue, 161.5);
     assert.equal((await call('GET', '/vendor/stats')).statusCode, 401);
     assert.equal((await call('GET', '/vendor/stats', undefined, custA)).statusCode, 403);
   });

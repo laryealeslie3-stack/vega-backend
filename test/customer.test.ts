@@ -1,12 +1,13 @@
 // Customer extras: saved location, saved addresses, enterprise office quote requests.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 7200 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg5-'));
@@ -48,12 +49,7 @@ describe('customer extras', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* temp folder is cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     // a slow Postgres shutdown must not keep the test process alive
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
@@ -111,6 +107,15 @@ describe('customer extras', () => {
     assert.equal(edit.json().isDefault, true);
     assert.equal(edit.json().landmark, 'Lobby B');
     assert.equal(edit.json().address, '456 Tech Park, Floor 3'); // untouched
+    assert.deepEqual(edit.json().coordinates, { lat: 40.71, lng: -74.0 }); // the same place
+
+    // Another place: the old map position is gone, unless the new one comes along
+    const change = async (body: object) => (await call('PUT', `/me/addresses/${other.json().id}`, body, custA)).json();
+    assert.deepEqual((await change({ coordinates: { lat: 40.75, lng: -73.99 } })).coordinates, { lat: 40.75, lng: -73.99 });
+    assert.equal((await change({ address: '1 Ocean Drive', city: 'Miami' })).coordinates, undefined);
+    assert.deepEqual((await change({ address: '2 Ocean Drive', coordinates: { lat: 25.78, lng: -80.13 } })).coordinates, { lat: 25.78, lng: -80.13 });
+    assert.equal((await change({ landmark: '' })).landmark, ''); // can be emptied
+    assert.deepEqual((await change({ city: 'Miami' })).coordinates, { lat: 25.78, lng: -80.13 }); // nothing changed
     list = (await call('GET', '/me/addresses', undefined, custA)).json();
     assert.equal(list.filter((a: any) => a.isDefault).length, 1);
     assert.equal(list[0].label, 'Work');
@@ -163,5 +168,27 @@ describe('customer extras', () => {
     assert.equal(admin[1].specialRequirements, 'Server rooms, kitchen'); // newest first
     assert.equal((await call('GET', '/admin/quote-requests?status=closed', undefined, adminToken)).json().length, 0);
     assert.equal((await call('GET', '/admin/quote-requests', undefined, custA)).statusCode, 403);
+
+    // the team called the customer
+    const mark = (id: string, status: string, token = adminToken) => call('PATCH', `/admin/quote-requests/${id}/status`, { status }, token);
+    const marked = await mark(admin[1].id, 'contacted');
+    assert.equal(marked.statusCode, 200, marked.body);
+    assert.equal(marked.json().status, 'contacted');
+    assert.equal(marked.json().customerName, 'Customer A');
+    assert.deepEqual((await call('GET', '/admin/quote-requests?status=contacted', undefined, adminToken)).json().map((r: any) => r.id), [admin[1].id]);
+    assert.equal((await mark(admin[1].id, 'lost')).statusCode, 400);
+    assert.equal((await mark(admin[1].id, 'closed', custA)).statusCode, 403);
+    assert.equal((await mark('00000000-0000-4000-8000-000000000000', 'closed')).statusCode, 404);
+  });
+
+  it('support contacts: set by the admin, readable without an account', async () => {
+    const set = (body: object) => call('PUT', '/admin/settings', body, adminToken);
+    const before = (await call('GET', '/admin/settings', undefined, adminToken)).json();
+    assert.equal((await set({ supportEmail: 'help@example.com', supportPhone: '+1 555 0100' })).statusCode, 200);
+    assert.deepEqual((await call('GET', '/support')).json(), { email: 'help@example.com', phone: '+1 555 0100' });
+    assert.equal((await set({ supportEmail: 'not an email' })).statusCode, 400);
+    assert.equal((await set({ supportEmail: '', supportPhone: '' })).statusCode, 200);
+    assert.deepEqual((await call('GET', '/support')).json(), { email: null, phone: null });
+    await set({ supportEmail: before.supportEmail ?? '', supportPhone: before.supportPhone ?? '' });
   });
 });

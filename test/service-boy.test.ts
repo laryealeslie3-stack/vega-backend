@@ -1,12 +1,13 @@
 // Service-boy basics: profile, online switch, location. Own throwaway PostgreSQL + migrations.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 6400 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg3-'));
@@ -69,12 +70,7 @@ describe('service boy portal basics', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* temp folder is cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     // a slow Postgres shutdown must not keep the test process alive
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });

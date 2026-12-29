@@ -1,6 +1,6 @@
 import { one, rows } from '../../db/pg';
 import { AppError, notFound } from '../../utils/errors';
-import { computeQuote, loadVendorRules, ruleKeyOf, totals, type Quote, type RuleRow, type Selections, type Slug } from './pricing';
+import { computeQuote, loadVendorRules, round2, ruleKeyOf, withTax, type Quote, type RuleRow, type Selections, type Slug } from './pricing';
 
 /**
  * Prices of one vendor service. The service's own price is what its cheapest option costs:
@@ -36,7 +36,6 @@ const SLUGS: readonly string[] = ['home', 'car', 'office'];
 export const flowOf = (categoryKey: string | null | undefined): Slug | null => (categoryKey && SLUGS.includes(categoryKey) ? (categoryKey as Slug) : null);
 
 const FIXED_GROUP: Partial<Record<Slug, string>> = { car: 'service_type.', office: 'size.' };
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** A live service of an approved vendor, or 404. */
 export async function loadService(id: string): Promise<ServiceRow> {
@@ -70,7 +69,7 @@ export async function loadServiceRules(slug: Slug, service: ServiceRow): Promise
   return applyService(slug, rules, service);
 }
 
-/** Lowest price a customer can get for the service (before fee and tax). */
+/** Lowest price a customer can get for the service (before tax). */
 export function startingPrice(slug: Slug, rules: RuleRow[]): number | null {
   const min = (prefix: string) => {
     const values = rules.filter((r) => r.ruleKey.startsWith(prefix) && !r.requiresQuote && r.isEnabled !== false).map((r) => r.value);
@@ -84,7 +83,7 @@ export function startingPrice(slug: Slug, rules: RuleRow[]): number | null {
   }[slug]();
   if (parts.some((p) => p === null)) return null;
   const [price, multiplier, ...surcharges] = parts as number[];
-  return Math.round(price * multiplier + surcharges.reduce((a, b) => a + b, 0));
+  return round2(round2(price * multiplier) + surcharges.reduce((a, b) => a + b, 0));
 }
 
 /** Adds what the customer screens need to catalogue rows: the bookable flow and the real "from" price. */
@@ -105,12 +104,11 @@ export async function withBookingInfo<T extends ServiceRow>(services: T[]) {
 }
 
 /** Quote of a chosen service: its own prices, under its own name. */
-export function quoteService(service: ServiceRow, slug: Slug | null, selections: Selections, rules: RuleRow[], fee: number, taxRate: number): Quote {
+export function quoteService(service: ServiceRow, slug: Slug | null, selections: Selections, rules: RuleRow[], taxRate: number): Quote {
   if (slug) {
-    const q = computeQuote(slug, selections, rules, fee, taxRate);
+    const q = computeQuote(slug, selections, rules, taxRate);
     return { ...q, serviceName: service.name, serviceDetails: [q.serviceName, q.serviceDetails].filter(Boolean).join(', ') };
   }
-  const { tax, total } = totals(service.price, fee, taxRate);
   return {
     categoryId: service.categoryId,
     categoryName: service.categoryName,
@@ -118,17 +116,8 @@ export function quoteService(service: ServiceRow, slug: Slug | null, selections:
     currency: 'USD',
     serviceName: service.name,
     serviceDetails: '',
-    servicePrice: service.price,
-    platformFee: fee,
-    discount: 0,
-    tax,
-    total,
     pricingVersion: 1,
-    lines: [
-      { kind: 'base', label: service.name, amount: service.price },
-      { kind: 'fee', label: 'Platform fee', amount: fee },
-      { kind: 'tax', label: 'Tax', amount: tax },
-    ],
+    ...withTax(service.price, taxRate, [{ kind: 'base', label: service.name, amount: service.price }]),
   };
 }
 

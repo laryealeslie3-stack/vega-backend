@@ -2,12 +2,13 @@
 // service-boy location for the vendor, bulk pricing, admin settings, public vendor detail.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 7200 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg5-'));
@@ -83,12 +84,7 @@ describe('phase 3: customer actions, reviews, admin controls', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
 
@@ -162,9 +158,9 @@ describe('phase 3: customer actions, reviews, admin controls', () => {
     assert.equal(s.activeVendors, 2);
     assert.equal(s.totalCustomers, 2);
     assert.equal(s.completedBookings, 1);
-    assert.equal(s.totalRevenue, 210.6);
-    assert.equal(s.todayRevenue, 210.6);
-    assert.equal(s.monthlyRevenue, 210.6);
+    assert.equal(s.totalRevenue, 205.2);
+    assert.equal(s.todayRevenue, 205.2);
+    assert.equal(s.monthlyRevenue, 205.2);
     assert.ok(s.totalBookings >= 5);
     assert.equal(s.revenueGrowthWeek, null); // nothing in the week before to compare with
     assert.equal((await call('GET', '/admin/dashboard/stats', undefined, custA)).statusCode, 403);
@@ -174,17 +170,17 @@ describe('phase 3: customer actions, reviews, admin controls', () => {
     assert.equal(counts.all, s.totalBookings);
 
     const cfg = (await call('GET', '/admin/settings', undefined, adminToken)).json();
-    assert.deepEqual([cfg.platformFee, cfg.taxRate, cfg.timezone], [5, 0.08, 'UTC']);
+    assert.deepEqual([cfg.taxRate, cfg.timezone], [0.08, 'UTC']);
     assert.equal((await call('PUT', '/admin/settings', {}, adminToken)).statusCode, 400);
     assert.equal((await call('PUT', '/admin/settings', { timezone: 'Mars/Base' }, adminToken)).statusCode, 400);
     assert.equal((await call('PUT', '/admin/settings', { bookingSlots: ['9am'] }, adminToken)).statusCode, 400);
-    const upd = await call('PUT', '/admin/settings', { platformFee: 6, supportEmail: 'help@vega.test' }, adminToken);
+    const upd = await call('PUT', '/admin/settings', { taxRate: 0.06, supportEmail: 'help@vega.test' }, adminToken);
     assert.equal(upd.statusCode, 200, upd.body);
-    assert.equal(upd.json().platformFee, 6);
+    assert.equal(upd.json().taxRate, 0.06);
     assert.equal(upd.json().supportEmail, 'help@vega.test');
     const q = (await call('POST', '/bookings/quote', { category: 'home', selections: order('09:00').selections }, custA)).json();
-    assert.equal(q.quote.platformFee, 6); // new quotes use the new fee
-    await call('PUT', '/admin/settings', { platformFee: 5 }, adminToken);
+    assert.equal(q.quote.taxRate, 0.06); // new quotes use the new tax
+    await call('PUT', '/admin/settings', { taxRate: 0.08 }, adminToken);
   });
 
   it('admin controls: cancel (reason), reassign, restart, complete', async () => {

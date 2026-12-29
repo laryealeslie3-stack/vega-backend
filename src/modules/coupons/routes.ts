@@ -7,7 +7,7 @@ import type { AppPlugin } from '../../types/app';
 const CouponDto = z.object({
   id: uuid, code: z.string(), title: z.string(), description: z.string().nullable(),
   discountType: z.enum(['percent', 'fixed']), value: z.number().describe('Percent, or USD'),
-  maxDiscount: z.number().nullable(), minOrder: z.number().describe('Lowest service price (before fee and tax); 0 = none'),
+  maxDiscount: z.number().nullable(), minOrder: z.number().describe('Lowest service price (before tax); 0 = none'),
   categoryName: z.string().nullable().describe('Only for this category; null = every service'), categoryKey: z.string().nullable(),
   validTo: z.string().describe('ISO 8601 timestamp'),
 });

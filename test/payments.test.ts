@@ -2,7 +2,7 @@
 // service-boy profile extras, guest quotes, vendor sign-up with a proposed area.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -10,6 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import Stripe from 'stripe';
 import { fakeStripe } from './fake-stripe';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 7600 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg6-'));
@@ -75,16 +76,11 @@ describe('payments: card (Stripe), cash, refunds and what vendors are owed', () 
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
 
-  const TOTAL = 210.6; // 190 + 5 fee + 8% tax
+  const TOTAL = 205.2; // 190 + 8% tax
   const order = (time: string, paymentMethod?: string) => ({ category: 'home', selections, vendorId, scheduledAt: at(time), address: { line: '1 Main St', city: 'New York' }, ...(paymentMethod ? { paymentMethod } : {}) });
   const ok = async (...a: Parameters<typeof call>) => {
     const r = await call(...a);
@@ -133,7 +129,7 @@ describe('payments: card (Stripe), cash, refunds and what vendors are owed', () 
     const [one, two] = await Promise.all([1, 2].map(() => ok('POST', `/bookings/${b.id}/pay`, {}, custA)));
     assert.equal(one.clientSecret, two.clientSecret); // two taps, one payment
     assert.equal(one.amount, TOTAL);
-    assert.equal(fake.intents.get(one.clientSecret.split('_secret_')[0]).amount, 21060);
+    assert.equal(fake.intents.get(one.clientSecret.split('_secret_')[0]).amount, 20520);
     assert.equal((await check(b.id)).status, 'payment_pending'); // not paid yet
     fake.pay(one.clientSecret);
     await Promise.all([check(b.id), check(b.id), settleAll()]);
@@ -286,18 +282,18 @@ describe('payments: card (Stripe), cash, refunds and what vendors are owed', () 
     const share = 190 * 0.85;
     const balanceOf = async () => (await ok('GET', '/admin/vendor-balances', undefined, adminToken)).find((v: any) => v.vendorId === vendorId);
     const b = await balanceOf();
-    assert.deepEqual([b.cardJobs, b.cardAmount, b.cashJobs, b.cashAmount, b.unpaidJobs, b.unpaidAmount], [2, share * 2, 2, 98.2, 1, TOTAL]); // 2 x (210.60 - 161.50)
-    assert.equal(b.balance, 224.8);
-    assert.equal((await ok('GET', '/vendor/earnings?period=all', undefined, vendorToken)).balance.balance, 224.8);
+    assert.deepEqual([b.cardJobs, b.cardAmount, b.cashJobs, b.cashAmount, b.unpaidJobs, b.unpaidAmount], [2, share * 2, 2, 87.4, 1, TOTAL]); // 2 x (205.20 - 161.50)
+    assert.equal(b.balance, 235.6);
+    assert.equal((await ok('GET', '/vendor/earnings?period=all', undefined, vendorToken)).balance.balance, 235.6);
     const settle = (amount: number, token = adminToken) => call('POST', `/admin/vendors/${vendorId}/settle`, { amount }, token);
-    assert.equal((await settle(224.8, vendorToken)).statusCode, 403);
+    assert.equal((await settle(235.6, vendorToken)).statusCode, 403);
     assert.equal((await settle(100)).statusCode, 409);
-    assert.equal((await settle(224.8)).statusCode, 200);
+    assert.equal((await settle(235.6)).statusCode, 200);
     assert.equal((await settle(0)).statusCode, 409); // nothing left
     const after = await balanceOf();
     assert.deepEqual([after.balance, after.unpaidJobs, Boolean(after.lastSettledAt)], [0, 1, true]);
     assert.ok((await types(vendorToken)).includes('payment_settled'));
     await ok('PATCH', `/vendor/bookings/${later.id}/cash-received`, {}, vendorToken);
-    assert.equal((await balanceOf()).balance, -49.1); // now the vendor owes Vega
+    assert.equal((await balanceOf()).balance, -43.7); // now the vendor owes Vega
   });
 });

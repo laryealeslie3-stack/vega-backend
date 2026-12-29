@@ -33,9 +33,15 @@ const serviceId = uuid.optional().describe('Book this vendor service (GET /servi
 const FixedService = { category: z.literal('service'), serviceId: uuid, selections: z.object({}).default({}) };
 
 const LatLng = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) });
+// City and state of the service address. With the location they decide the sales tax, so send the same with the quote, the coupon and the booking.
+const cityFields = {
+  city: z.string().trim().max(80).optional().describe('City of the service address: decides the sales tax'),
+  state: z.string().trim().max(80).optional().describe('Its state, e.g. TX or Texas'),
+};
 const quoteFields = {
   areaId: uuid.optional(),
   location: LatLng.optional().describe('Where the service is wanted: only vendors with a live service there are returned, each with its own best-priced one (`serviceId`)'),
+  ...cityFields,
   scheduledAt: z.iso.datetime({ offset: true }).optional().describe('Chosen slot: vendors that are busy then have `isAvailable: false`'),
 };
 
@@ -62,6 +68,8 @@ const bookingFields = {
   vendorId: uuid.describe('Chosen from the vendors returned by POST /bookings/quote'),
   scheduledAt: z.iso.datetime({ offset: true }).describe('Start of one of the slots from GET /vendors/{id}/availability'),
   address: Address,
+  location: LatLng.optional().describe('The `location` of the quote; used for the sales tax when the position of the address is not known'),
+  total: z.number().min(0).optional().describe('The total the customer saw. 409 when the price is another one by now.'),
   instructions: z.string().trim().max(1000).optional().describe('Special instructions (optional)'),
 };
 
@@ -72,7 +80,7 @@ export const CreateBookingBody = z.discriminatedUnion('category', [
   z.object({ ...FixedService, ...bookingFields }),
 ]);
 
-const couponFields = { couponCode, vendorId: uuid };
+const couponFields = { couponCode, vendorId: uuid, location: LatLng.optional().describe('As in the quote'), ...cityFields };
 export const ApplyCouponBody = z.discriminatedUnion('category', [
   z.object({ category: z.literal('home'), selections: HomeSelections, serviceId, ...couponFields }),
   z.object({ category: z.literal('car'), selections: CarSelections, serviceId, ...couponFields }),

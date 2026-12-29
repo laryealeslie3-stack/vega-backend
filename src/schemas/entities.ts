@@ -35,6 +35,8 @@ export const AreaDto = z.object({
   zipCode: nstr.describe('Same as pincode (the vendor sign-up screen calls it zipCode)'),
   coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
   radius: z.number().nullable(), isActive: z.boolean(), vendorsCount: z.number(), createdAt: iso,
+  taxRate: z.number().describe('Sales tax customers pay in its city, 0.0825 = 8.25%'),
+  taxIsDefault: z.boolean().describe('true = the city has no rate of its own'),
 });
 
 export const LocationDto = z.object({
@@ -55,7 +57,7 @@ export const ServiceDto = z.object({
   rating: z.number(), totalReviews: z.number(),
   areaIds: z.array(uuid), createdAt: iso,
   categoryKey: z.string().nullable().optional().describe('Booking flow of the category (home | car | office); null = fixed price, no options'),
-  startingPrice: z.number().optional().describe('Customer catalogue: the lowest price of the service for any choice of options (before fee and tax)'),
+  startingPrice: z.number().optional().describe('Customer catalogue: the lowest price of the service for any choice of options (before tax)'),
   vendorIsOpen: z.boolean().optional().describe('false = the vendor is not accepting bookings right now'),
 });
 
@@ -84,7 +86,7 @@ export const VendorDto = z.object({
   reviewedAt: nstr,
   reviewCount: z.number().describe('= totalReviews (vendor profile screen)'),
   operatingHours: nstr.describe('Free text, e.g. "8 AM - 8 PM"'),
-  commissionRate: z.number().nullable().describe('Percent set at approval; null = platform default'),
+  commissionRate: z.number().nullable().describe('Percent set at approval; null = platform default. In `/vendor/profile` always the rate that counts'),
   adminNotes: nstr,
   createdAt: iso,
 });
@@ -131,7 +133,10 @@ export const VendorDetailPublicDto = VendorPublicDto.extend({
   phone: nstr,
   categories: z.array(z.object({ id: uuid, name: z.string(), icon: nstr })),
   serviceAreas: z.array(z.object({ id: uuid, name: z.string(), city: z.string(), state: z.string() })),
-  services: z.array(z.object({ id: uuid, name: z.string(), price: z.number(), duration: z.number().describe('minutes'), categoryName: z.string() })),
+  services: z.array(z.object({
+    id: uuid, name: z.string(), price: z.number(), duration: z.number().describe('minutes'), categoryName: z.string(),
+    startingPrice: z.number().describe('Lowest price a customer can get, before tax'),
+  })),
 });
 
 // ---- Service requests (vendor "Add New Service" -> admin approval) ----
@@ -161,7 +166,7 @@ export const ServiceBoyDto = z.object({
   createdAt: iso, joinedAt: iso,
 });
 export const ServiceBoyCreatedDto = ServiceBoyDto.extend({
-  temporaryPassword: z.string().optional().describe('Only returned outside production'),
+  temporaryPassword: z.string().optional().describe('Outside production, and when the email with it could not be sent'),
 });
 
 export const AdminUserDto = z.object({

@@ -2,12 +2,13 @@
 // then exercises the HTTP API end to end.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 5600 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg-'));
@@ -47,12 +48,7 @@ describe('auth (stored procedures)', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* temp folder is cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     // a slow Postgres shutdown must not keep the test process alive
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
@@ -95,13 +91,35 @@ describe('auth (stored procedures)', () => {
   });
 
   it('rotates refresh tokens and detects reuse', async () => {
-    const first = await call('POST', '/auth/refresh', { refreshToken: session.refreshToken });
+    const renew = (refreshToken: string) => call('POST', '/auth/refresh', { refreshToken });
+    const first = await renew(session.refreshToken);
     assert.equal(first.statusCode, 200);
-    const next = first.json();
-    const reuse = await call('POST', '/auth/refresh', { refreshToken: session.refreshToken });
-    assert.equal(reuse.statusCode, 401);
+    const second = await renew(first.json().refreshToken);
+    assert.equal(second.statusCode, 200);
+    // both tokens before the newest one were used: a stolen copy
+    assert.equal((await renew(session.refreshToken)).statusCode, 401);
     // reuse revokes the whole family, including the newest token
-    assert.equal((await call('POST', '/auth/refresh', { refreshToken: next.refreshToken })).statusCode, 401);
+    assert.equal((await renew(second.json().refreshToken)).statusCode, 401);
+  });
+
+  it('a phone that lost the answer of a renewal stays logged in, but only one phone can go on', async () => {
+    const renew = (refreshToken: string) => call('POST', '/auth/refresh', { refreshToken });
+    const login = (await call('POST', '/auth/login', { email, password })).json();
+    const lost = (await renew(login.refreshToken)).json();
+    const again = await renew(login.refreshToken);
+    assert.equal(again.statusCode, 200);
+    const twice = await renew(login.refreshToken); // the second answer was lost too
+    assert.equal(twice.statusCode, 200);
+    assert.equal((await call('GET', '/me', undefined, twice.json().token)).statusCode, 200);
+    // someone else has the lost one: everybody has to log in again
+    assert.equal((await renew(lost.refreshToken)).statusCode, 401);
+    assert.equal((await renew(twice.json().refreshToken)).statusCode, 401);
+
+    // after logging out the old tokens are dead as well
+    const other = (await call('POST', '/auth/login', { email, password })).json();
+    const next = (await renew(other.refreshToken)).json();
+    await call('POST', '/auth/logout', { refreshToken: next.refreshToken });
+    assert.equal((await renew(other.refreshToken)).statusCode, 401);
   });
 
   it('logout revokes the session', async () => {
@@ -219,6 +237,14 @@ describe('auth (stored procedures)', () => {
 
   it('validates input', async () => {
     const res = await call('POST', '/auth/register', { email: 'bad', password: 'x', name: '' });
+    assert.equal(res.json().message, 'Please enter a valid email address'); // shown to the user as it is
+    const said = async (body: object) => (await call('POST', '/auth/register', { email: 'ok@example.com', password: 'Password123!', name: 'Ann', ...body })).json().message;
+    assert.equal(await said({ password: 'x' }), 'Password must be at least 8 characters');
+    assert.equal(await said({ name: ' ' }), 'Please enter the name');
+    assert.equal(await said({ name: undefined }), 'Please enter the name');
+    assert.equal(await said({ name: 'x'.repeat(101) }), 'Name can have at most 100 characters');
+    assert.equal(await said({ phone: '12' }), 'Phone must have at least 5 characters');
+    assert.equal(await said({ role: 'admin' }), 'Role is not valid');
     assert.equal(res.statusCode, 400);
     assert.equal(res.json().code, 'VALIDATION_ERROR');
   });

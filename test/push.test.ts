@@ -1,11 +1,12 @@
 // Push notifications: the queue in the database and the sender. Expo is a stand-in; nothing is sent.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 7950 + Math.floor(Math.random() * 40);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-push-'));
@@ -49,8 +50,7 @@ describe('push notifications', () => {
   after(async () => {
     globalThis.fetch = realFetch;
     await db.pool.end();
-    await pg.stop();
-    rmSync(dataDir, { recursive: true, force: true, maxRetries: 5 });
+    await stopPostgres(pg, dataDir);
   });
 
   it('sends each important notification once to every phone of the person', async () => {

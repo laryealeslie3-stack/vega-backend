@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import { env } from '../config/env';
 import { AppError } from '../utils/errors';
+import { validationMessage } from '../utils/validation-message';
 
 // Every error leaves the API as { message, code, errors? } (the mobile client reads `message`).
 const VG_NAMES: Record<number, string> = { 400: 'BAD_REQUEST', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT' };
@@ -19,15 +20,14 @@ const isProduction = env.NODE_ENV === 'production';
 
 export function registerErrorHandling(app: FastifyInstance) {
   app.setErrorHandler((err: any, req, reply) => {
-    // Request validation (zod) -> 400 with per-field messages
+    // Request validation (zod) -> 400: a text for the user, and what is wrong per field
     if (hasZodFastifySchemaValidationErrors(err)) {
       const fields: Record<string, string[]> = {};
       for (const v of err.validation) {
         const key = (v.instancePath || '').replace(/^\//, '').replace(/\//g, '.') || String((err as any).validationContext ?? 'request');
         (fields[key] ??= []).push(v.message ?? 'Invalid value');
       }
-      const [firstKey, firstMsgs] = Object.entries(fields)[0] ?? ['request', ['Invalid request']];
-      return reply.code(400).send({ message: `${firstKey}: ${firstMsgs[0]}`, code: 'VALIDATION_ERROR', errors: fields });
+      return reply.code(400).send({ message: validationMessage(err.validation[0]), code: 'VALIDATION_ERROR', errors: fields });
     }
     if (err instanceof AppError) {
       return reply.code(err.statusCode).send({ message: err.message, code: err.code, errors: err.errors });

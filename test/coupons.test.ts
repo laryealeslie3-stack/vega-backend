@@ -2,7 +2,7 @@
 // service-boy profile extras, guest quotes, vendor sign-up with a proposed area.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
@@ -10,6 +10,7 @@ import type { FastifyInstance } from 'fastify';
 import Stripe from 'stripe';
 import { fakeStripe } from './fake-stripe';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 7600 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg6-'));
@@ -75,12 +76,7 @@ describe('coupons: made by the admin, used by customers', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
 
@@ -127,15 +123,13 @@ describe('coupons: made by the admin, used by customers', () => {
 
   it('the price: discount before tax, highest discount, fixed amount, never below $1', async () => {
     const q = (await apply(' welcome20 ')).json(); // 20% of 190 = 38, at most 30
-    assert.deepEqual([q.servicePrice, q.discount, q.platformFee, q.tax, q.total, q.couponCode], [190, 30, 5, 13.2, 178.2, 'WELCOME20']);
+    assert.deepEqual([q.servicePrice, q.discount, q.taxRate, q.tax, q.total, q.couponCode], [190, 30, 0.08, 12.8, 172.8, 'WELCOME20']);
+    assert.deepEqual(q.lines.map((l: any) => l.kind), ['base', 'discount', 'tax']);
     assert.equal(Math.round(q.lines.reduce((a: number, l: any) => a + l.amount, 0) * 100) / 100, q.total);
     await add('TENOFF', { discountType: 'fixed', value: 10 });
-    assert.equal((await apply('TENOFF')).json().total, 199.8);
+    assert.equal((await apply('TENOFF')).json().total, 194.4);
     await add('HUGE', { discountType: 'fixed', value: 5000, isPublic: false });
-    assert.deepEqual([(await apply('HUGE')).json().discount, (await apply('HUGE')).json().total], [190, 5.4]);
-    await ok('PUT', '/admin/settings', { platformFee: 0 }, adminToken);
-    assert.equal((await apply('HUGE')).json().total, 1.08);
-    await ok('PUT', '/admin/settings', { platformFee: 5 }, adminToken);
+    assert.deepEqual([(await apply('HUGE')).json().discount, (await apply('HUGE')).json().total], [189, 1.08]);
     assert.equal((await call('POST', '/bookings/coupon', { couponCode: 'HUGE', category: 'home', selections, vendorId })).statusCode, 401);
   });
 
@@ -143,7 +137,7 @@ describe('coupons: made by the admin, used by customers', () => {
     const headers = { 'idempotency-key': 'coupon-order', authorization: `Bearer ${custA}` };
     const send = async () => (await app.inject({ method: 'POST', url: '/api/v1/bookings', payload: order('10:00', 'WELCOME20'), headers })).json();
     const b = await send();
-    assert.deepEqual([b.totalAmount, b.couponCode, b.priceBreakdown.discount, b.priceBreakdown.total], [178.2, 'WELCOME20', 30, 178.2]);
+    assert.deepEqual([b.totalAmount, b.couponCode, b.priceBreakdown.discount, b.priceBreakdown.total], [172.8, 'WELCOME20', 30, 172.8]);
     assert.equal((await send()).id, b.id);
     await refused('welcome20', /already used/);
     const codes = async (path: string, token?: string) => (await ok('GET', path, undefined, token)).map((c: any) => c.code);
@@ -200,8 +194,8 @@ describe('coupons: made by the admin, used by customers', () => {
     await cancel(left.id);
     const b = await book('14:00', 'WELCOME20', custA, 'card');
     const { clientSecret, amount } = await ok('POST', `/bookings/${b.id}/pay`, {}, custA);
-    assert.equal(amount, 178.2);
-    assert.equal(fake.pay(clientSecret).amount, 17820);
+    assert.equal(amount, 172.8);
+    assert.equal(fake.pay(clientSecret).amount, 17280);
     assert.equal((await check(b.id)).paymentStatus, 'paid');
     assert.equal((await ok('PATCH', `/vendor/bookings/${b.id}/reject`, {}, vendorToken)).paymentStatus, 'refunded');
     assert.equal((await apply('WELCOME20')).statusCode, 200);
@@ -214,11 +208,11 @@ describe('coupons: made by the admin, used by customers', () => {
     await finish(card.id);
     const cash = await book('16:00', 'HUGE', custA);
     const job = await finish(cash.id);
-    assert.equal(job.amountToCollect, 5.4);
+    assert.equal(job.amountToCollect, 1.08);
     await ok('PATCH', `/service-boy/jobs/${cash.id}/cash-received`, {}, boyToken);
     const { balance, net } = await ok('GET', '/vendor/earnings?period=all', undefined, vendorToken);
     assert.equal(net, 2 * 161.5); // 85% of the full 190, twice
-    // the customer gave the vendor 5.40 in cash; Vega owes the rest of both shares
-    assert.equal(balance.balance, Math.round((2 * 161.5 - 5.4) * 100) / 100);
+    // the customer gave the vendor 1.08 in cash; Vega owes the rest of both shares
+    assert.equal(balance.balance, Math.round((2 * 161.5 - 1.08) * 100) / 100);
   });
 });

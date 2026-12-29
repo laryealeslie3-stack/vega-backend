@@ -3,7 +3,6 @@ import { one, rows } from '../../db/pg';
 import { bearer, errors } from '../../schemas/common';
 import { PricingDto } from '../../schemas/booking';
 import type { AppPlugin } from '../../types/app';
-import { getSettings } from '../bookings/mapper';
 import { describePricing, type RuleRow, type Slug } from '../bookings/pricing';
 import { CategoryParams } from '../bookings/schemas';
 
@@ -27,8 +26,7 @@ const OptionBody = z.object({
 export const adminPricingRoutes: AppPlugin = async (app) => {
   const base = { tags: ['Admin: Pricing'], security: bearer };
   const load = async (slug: Slug) => {
-    const [list, s] = await Promise.all([rows<RuleRow>('fn_admin_pricing_for_slug', [slug]), getSettings()]);
-    return describePricing(slug, list, s.platformFee, s.taxRate);
+    return describePricing(slug, await rows<RuleRow>('fn_admin_pricing_for_slug', [slug]));
   };
 
   app.get('/admin/pricing/:category', {

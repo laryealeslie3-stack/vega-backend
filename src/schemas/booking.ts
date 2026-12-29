@@ -9,7 +9,7 @@ export const BookingStatus = z.enum(['payment_pending', 'pending', 'confirmed', 
   .describe('payment_pending = waiting for the card payment; only the customer sees it');
 
 export const QuoteLine = z.object({
-  kind: z.enum(['base', 'surcharge', 'extra', 'discount', 'fee', 'tax']),
+  kind: z.enum(['base', 'surcharge', 'extra', 'discount', 'tax']),
   label: z.string(),
   amount: z.number().describe('USD; negative for a discount'),
 });
@@ -21,10 +21,10 @@ export const QuoteDto = z.object({
   currency: z.literal('USD'),
   serviceName: z.string(),
   serviceDetails: z.string(),
-  servicePrice: z.number().describe('Price of the service before fee and tax'),
-  platformFee: z.number(),
+  servicePrice: z.number().describe('Price of the service before tax'),
   discount: z.number().describe('Taken off by a coupon, before tax'),
   couponCode: z.string().optional(),
+  taxRate: z.number().describe('Sales tax at the address, 0.0825 = 8.25%. An estimate while the place is not known'),
   tax: z.number(),
   total: z.number().describe('What the customer pays, exact to the cent'),
   pricingVersion: z.number(),
@@ -34,7 +34,7 @@ export const QuoteDto = z.object({
 export const VendorOfferDto = VendorPublicDto.extend({
   quote: QuoteDto.describe("This vendor's own price for the chosen options (its overrides applied)"),
   name: z.string().describe('= businessName'),
-  price: z.number().describe('= quote.servicePrice (before fee and tax; the screen adds the fee and tax itself)'),
+  price: z.number().describe('= quote.servicePrice (before tax)'),
   discount: z.number().nullable().describe('Always null: discounts come from coupons, see `POST /bookings/coupon`'),
   badge: z.string().nullable().describe('Top Rated (best rating with reviews) or Budget Friendly (cheapest of several)'),
   estimatedArrival: z.string().nullable().describe('Always null for now: arrival times need vendor locations; the screen shows its default'),
@@ -70,8 +70,6 @@ export const PricingDto = z.object({
   categoryName: z.string(),
   currency: z.literal('USD'),
   serviceBase: z.number(),
-  platformFee: z.number(),
-  taxRate: z.number(),
   pricingVersion: z.number(),
   fields: z.array(z.object({
     field: z.string().describe('Key inside `selections`'),
@@ -120,7 +118,12 @@ export const BookingDto = z.object({
   notes: z.string().optional().describe('= instructions'),
   selections: z.record(z.string(), z.unknown()),
   amount: z.number().describe('Total in USD'), totalAmount: z.number(), finalAmount: z.number().describe('= totalAmount'),
-  priceBreakdown: z.object({ servicePrice: z.number(), discount: z.number(), platformFee: z.number(), tax: z.number(), total: z.number() }),
+  priceBreakdown: z.object({
+    servicePrice: z.number(), discount: z.number(),
+    platformFee: z.number().describe('0. Only bookings made while there was a platform fee have one'),
+    taxRate: z.number().nullable().describe('Sales tax at the address, 0.0825 = 8.25%; null for older bookings'),
+    tax: z.number(), total: z.number(),
+  }),
   couponCode: z.string().optional().describe('Vega pays for the discount; it does not lower what the vendor earns'),
   paymentStatus: z.enum(['pending', 'paid', 'refunded']).describe('A cancelled booking that is still `paid` is being refunded'),
   paymentMethod: z.enum(['card', 'after_service']).describe('What the customer chose when booking'),
@@ -169,9 +172,10 @@ export const JobDto = z.object({
   coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
   scheduledAt: iso, scheduledDate: z.string(), scheduledTime: z.string(), instructions: z.string().optional(),
   status: JobStatus.describe('assigned = "New"; accepted after the service boy accepts'),
-  amount: z.number().describe('Service price, without fee and tax'), paymentStatus: z.enum(['pending', 'paid', 'refunded']), paidWith: z.enum(['card', 'cash']).optional(),
-  amountToCollect: z.number().describe('What the customer still has to pay in total (with fee and tax); 0 when paid'),
-  distanceKm: z.number().nullable(), distance: z.string().nullable().describe('e.g. "2.5 km"; needs a recent location update'),
+  amount: z.number().describe('Service price, without tax'), paymentStatus: z.enum(['pending', 'paid', 'refunded']), paidWith: z.enum(['card', 'cash']).optional(),
+  amountToCollect: z.number().describe('What the customer still has to pay in total, with tax; 0 when paid'),
+  tax: z.number().describe('The sales tax in the total'),
+  distanceKm: z.number().nullable(), distance: z.string().nullable().describe('e.g. "1.6 mi"; needs a recent location update'),
   acceptedAt: iso.optional(), startedAt: iso.optional(), completedAt: iso.optional(),
   createdAt: iso,
 });

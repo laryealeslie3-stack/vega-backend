@@ -84,7 +84,7 @@ export const EarningsQuery = z.object({ period: z.enum(['today', 'week', 'month'
 const EarningDay = z.object({ day: z.string().describe('YYYY-MM-DD'), jobs: z.number(), amount: z.number() });
 export const VendorEarningsDto = z.object({
   period: z.enum(['today', 'week', 'month', 'all']),
-  gross: z.number().describe('Service prices of completed jobs (USD, before platform fee and tax)'),
+  gross: z.number().describe('Service prices of completed jobs (USD, before tax)'),
   platformCut: z.number().describe('Platform commission'),
   serviceBoyAmount: z.number().describe('Share paid to service boys (0 unless the platform sets one)'),
   net: z.number().describe('What the vendor keeps'),

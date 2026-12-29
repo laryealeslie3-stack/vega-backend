@@ -3,12 +3,13 @@
 // Spins up a throwaway embedded PostgreSQL, applies db/migrations, then drives the HTTP API.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 6000 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg2-'));
@@ -77,12 +78,7 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]); // never let a slow shutdown hang the suite
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* temp folder is cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     // a slow Postgres shutdown must not keep the test process alive
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
@@ -351,6 +347,12 @@ describe('vendors, catalog, admin (screen-aligned)', () => {
     assert.equal(put.statusCode, 200, put.body);
     assert.equal(put.json().operatingHours, '8 AM - 8 PM');
     assert.equal(put.json().reviewCount, 0);
+    assert.equal(put.json().commissionRate, 10); // agreed when it was approved
+    // without a rate of its own the vendor reads the one of the platform, as the admin set it
+    await pool.query('UPDATE vendors SET commission_rate = NULL WHERE id = $1', [vendorId]);
+    await call('PUT', '/admin/settings', { commissionPct: 12.5 }, adminToken);
+    assert.equal((await call('GET', '/vendor/profile', undefined, vendorToken)).json().commissionRate, 12.5);
+    await call('PUT', '/admin/settings', { commissionPct: 15 }, adminToken);
     assert.equal((await call('GET', '/vendor/profile', undefined, vendorToken)).json().operatingHours, '8 AM - 8 PM');
 
     // public vendor list: description, service names, open flag, category / search filters

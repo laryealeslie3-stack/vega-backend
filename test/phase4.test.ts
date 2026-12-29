@@ -2,12 +2,13 @@
 // service-boy profile extras, guest quotes, vendor sign-up with a proposed area.
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
 import { applySql } from '../scripts/apply-sql';
+import { stopPostgres } from '../scripts/stop-postgres';
 
 const port = 7600 + Math.floor(Math.random() * 300);
 const dataDir = mkdtempSync(path.join(tmpdir(), 'vega-pg6-'));
@@ -65,19 +66,14 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
   after(async () => {
     await app?.close();
     await pool?.end();
-    await Promise.race([pg.stop().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 20000))]);
-    try {
-      rmSync(dataDir, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* cleaned by the OS later */
-    }
+    await stopPostgres(pg, dataDir);
     setTimeout(() => process.exit(process.exitCode ?? 0), 1500).unref();
   });
 
   it('guests can compare prices without logging in; booking still needs a login', async () => {
     const q = await call('POST', '/bookings/quote', { category: 'home', selections });
     assert.equal(q.statusCode, 200, q.body);
-    assert.equal(q.json().quote.total, 210.6);
+    assert.equal(q.json().quote.total, 205.2);
     assert.equal(q.json().vendors.length, 1);
     const order = { category: 'home', selections, vendorId, scheduledAt: at('10:00'), address: { line: '1 Main St' } };
     assert.equal((await call('POST', '/bookings', order)).statusCode, 401);

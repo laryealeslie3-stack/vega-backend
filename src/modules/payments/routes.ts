@@ -20,7 +20,7 @@ const CardPaymentDto = z.object({
 export const VendorBalanceDto = z.object({
   vendorId: uuid, vendorName: z.string(),
   cardJobs: z.number(), cardAmount: z.number().describe("The vendor's share of jobs paid by card (Vega has the money)"),
-  cashJobs: z.number(), cashAmount: z.number().describe('Commission, platform fee and tax of jobs paid in cash (the vendor has the money)'),
+  cashJobs: z.number(), cashAmount: z.number().describe('Commission and sales tax of jobs paid in cash (the vendor has the money)'),
   balance: z.number().describe('cardAmount - cashAmount. Above zero: Vega pays the vendor; below zero: the vendor pays Vega'),
   unpaidJobs: z.number(), unpaidAmount: z.number().describe('Completed jobs the customer has not paid yet'),
   lastSettledAt: z.string().nullable(),
