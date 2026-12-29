@@ -7,6 +7,14 @@ const nstr = z.string().nullable();
 
 export const Role = z.enum(['user', 'vendor', 'serviceBoy', 'admin']);
 
+/** What the person chose in the settings of the app. Missing = on. */
+export const PreferencesDto = z.object({
+  push: z.boolean().optional(),
+  sms: z.boolean().optional(),
+  email: z.boolean().optional(),
+  language: z.string().optional(),
+});
+
 export const UserDto = z.object({
   id: uuid,
   email: z.string(),
@@ -15,6 +23,7 @@ export const UserDto = z.object({
   role: Role,
   avatar: z.string().optional(),
   mustChangePassword: z.boolean(),
+  preferences: PreferencesDto,
 });
 
 export const SessionDto = z.object({

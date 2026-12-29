@@ -28,6 +28,7 @@ const SettingsDto = z.object({
   bookingSlots: z.array(z.string()).describe('Start times offered each day, HH:mm'),
   supportEmail: z.string().nullable(),
   supportPhone: z.string().nullable(),
+  hiddenWords: z.array(z.string()).describe('Become ***** in chat messages and reviews'),
 });
 const SettingsBody = z.object({
   taxRate: TaxRate.optional(),
@@ -39,11 +40,13 @@ const SettingsBody = z.object({
   bookingSlots: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm')).min(1).max(48).optional(),
   supportEmail: z.union([z.literal(''), z.string().trim().email().max(200)]).optional().describe('Empty = no email address'),
   supportPhone: z.string().trim().max(30).optional().describe('Empty = no phone number'),
+  hiddenWords: z.array(z.string().trim().min(2).max(40)).max(300).optional().describe('Whole words, small and capital letters are the same'),
 });
 
 const KEYS: Record<keyof z.infer<typeof SettingsBody>, string> = {
   taxRate: 'tax_rate', commissionPct: 'commission_pct', serviceBoySharePct: 'service_boy_share_pct', cancellationWindowHours: 'cancellation_window_h',
   bookingExpiryMinutes: 'booking_expiry_min', timezone: 'timezone', bookingSlots: 'booking_slots', supportEmail: 'support_email', supportPhone: 'support_phone',
+  hiddenWords: 'hidden_words',
 };
 
 const load = async () => {
@@ -59,6 +62,7 @@ const load = async () => {
     bookingSlots: (m.booking_slots as string[] | undefined) ?? [],
     supportEmail: (m.support_email as string | undefined) || null,
     supportPhone: (m.support_phone as string | undefined) || null,
+    hiddenWords: (m.hidden_words as string[] | undefined) ?? [],
   };
 };
 

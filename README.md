@@ -84,6 +84,7 @@ db/migrations/              numbered, idempotent SQL: tables, views, functions (
   019_service_extras_opt_in.sql  extras are offered with a service only when its vendor switched them on
   020_home_banners.sql        up to 4 home page banners chosen by an admin; only the pictures in use are kept
   021_service_boy_record.sql  offline service boys get no new jobs; their app shows the value of finished jobs as a record
+  030_delete_account_and_reports.sql  people delete their account themselves; reports, blocked chats, hidden words
   018_area_force_delete.sql   admin can delete an area that is in use after confirming; its vendors are notified
 scripts/                    apply-sql.ts (migration runner), create-admin.ts, local-db.ts (embedded Postgres), gen-docs.ts (generated docs)
 docs/                       ARCHITECTURE, DESIGN, WORKFLOWS, UI_REQUIREMENTS, generated/ and ui-audit/ (index: docs/README.md)
@@ -101,6 +102,7 @@ src/
   modules/                  one folder per feature
     auth/                     schemas.ts (validation) · routes.ts (endpoints + docs) · service.ts (logic)
     users/                    /me profile, preferences, push tokens
+    reports/                  report a chat, a booking or a review; the admin's list of reports
     catalog/                  public browsing (categories, areas, services, vendors)
     vendors/                  schemas.ts · public.routes.ts (register) · portal.routes.ts (vendor portal)
     admin/                    schemas.ts · vendors / catalog / people .routes.ts (guarded by one admin hook)

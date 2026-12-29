@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { one, scalar } from '../../db/pg';
 import { authenticate } from '../../plugins/auth';
+import { strictLimit } from '../../plugins/security';
 import { bearer, errors, MessageBody } from '../../schemas/common';
 import { UserDto } from '../../schemas/entities';
 import type { AppPlugin } from '../../types/app';
 import { notFound } from '../../utils/errors';
-import { serializeUser, type DbUser } from '../auth/service';
+import { deleteAccount, serializeUser, type DbUser } from '../auth/service';
 
 const UpdateBody = z.object({
   name: z.string().trim().min(1).max(100).optional(),
@@ -43,6 +44,22 @@ export const userRoutes: AppPlugin = async (app) => {
     const user = await one<DbUser>('fn_user_update_profile', [req.auth!.id, name ?? null, phone ?? null, avatar ?? null]);
     if (!user) throw notFound('User not found');
     return { user: serializeUser(user) };
+  });
+
+  app.post('/me/delete', {
+    config: { rateLimit: strictLimit(10) },
+    schema: {
+      ...base,
+      summary: 'Delete my account for good',
+      description:
+        'Customers, vendors (with the accounts of their team) and service boys. Removes the name, contact details, addresses, messages, pictures and all sessions. ' +
+        'Past bookings and payments stay without the person. 400 WRONG_PASSWORD; 409 while there are open or unpaid bookings, the message says what to do.',
+      body: z.object({ password: z.string().max(200).optional().describe('Needed when the account has a password') }),
+      response: { 200: MessageBody, ...errors(400, 401, 403, 409, 429) },
+    },
+  }, async (req) => {
+    await deleteAccount(req.auth!.id, req.body.password);
+    return { message: 'Your account was deleted' };
   });
 
   app.put('/me/preferences', {

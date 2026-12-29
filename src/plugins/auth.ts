@@ -39,6 +39,16 @@ export async function authenticate(req: FastifyRequest) {
   req.auth = { id: user.id, role: user.role };
 }
 
+/** For public routes that show a signed-in person a little less or more. Never refuses anybody. */
+export async function identify(req: FastifyRequest) {
+  if (!req.headers.authorization) return;
+  try {
+    await authenticate(req);
+  } catch {
+    // a guest, or a token that is too old
+  }
+}
+
 export const authorize = (...roles: Role[]) =>
   async function (req: FastifyRequest) {
     if (!req.auth) throw unauthorized();

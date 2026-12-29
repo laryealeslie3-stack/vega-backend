@@ -3,6 +3,7 @@ import type { AppPlugin } from '../../types/app';
 import { adminBannerRoutes } from '../banners/routes';
 import { adminCouponRoutes } from '../coupons/routes';
 import { adminPaymentRoutes } from '../payments/routes';
+import { adminReportRoutes } from '../reports/routes';
 import { adminBookingRoutes } from './bookings.routes';
 import { adminCatalogRoutes } from './catalog.routes';
 import { adminFlowStepsRoutes } from './flow-steps.routes';
@@ -29,4 +30,5 @@ export const adminRoutes: AppPlugin = async (app) => {
   await app.register(adminPeopleRoutes);
   await app.register(adminSettingsRoutes);
   await app.register(adminBannerRoutes);
+  await app.register(adminReportRoutes);
 };

@@ -47,7 +47,7 @@ export function toBooking(row: Row, tz: string) {
     customerId: row.userId,
     customerName: row.customerName,
     customerPhone: row.customerPhone,
-    customerEmail: row.customerEmail,
+    customerEmail: row.customerEmail?.endsWith('@deleted.invalid') ? null : row.customerEmail, // the account was deleted
     vendorId: row.vendorId,
     vendorName: row.vendorName,
     serviceBoyId: row.serviceBoyId ?? undefined,

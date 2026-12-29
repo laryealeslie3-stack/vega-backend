@@ -4,7 +4,7 @@ import { env } from '../../config/env';
 import { one, scalar } from '../../db/pg';
 import { signAccessToken, type Role } from '../../plugins/auth';
 import { hashPassword, keyedHash, randomCode, randomToken, sha256, verifyPassword } from '../../utils/crypto';
-import { AppError, badRequest, conflict, forbidden, unauthorized } from '../../utils/errors';
+import { AppError, badRequest, conflict, forbidden, notFound, unauthorized } from '../../utils/errors';
 import { sendEmail } from '../../utils/mailer';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,6 +36,7 @@ export function serializeUser(user: DbUser) {
     role: user.role,
     avatar: user.avatarUrl ?? undefined,
     mustChangePassword: user.mustChangePassword,
+    preferences: user.preferences,
   };
 }
 
@@ -188,6 +189,21 @@ export async function resetPassword(email: string, code: string, password: strin
   const user = await customerByEmail(email);
   const ok = user && (await scalar<boolean>('fn_password_reset_finish', [user.id, resetCodeHash(user.id, code), passwordHash]));
   if (!ok) throw badRequest('This code is wrong or has expired. Check it, or ask for a new one.', 'INVALID_RESET_CODE');
+}
+
+/** For good: the name and everything personal is gone at once. Bookings and payments stay without the person. */
+export async function deleteAccount(userId: string, password?: string) {
+  const user = await one<DbUser>('fn_user_get_by_id', [userId]);
+  if (!user) throw notFound('User not found');
+  if (user.passwordHash && !(password && (await verifyPassword(user.passwordHash, password)))) {
+    throw badRequest('This password is not correct', 'WRONG_PASSWORD');
+  }
+  await scalar('fn_account_delete', [userId]);
+  void sendEmail(
+    user.email,
+    'Your Vega account was deleted',
+    `Hello ${user.name},\n\nyour Vega account was deleted, with your contact details, addresses and messages. We only keep the records of past bookings and payments that the law asks for, without your name.\n\nWas this not you? Please contact us at once: ${env.APP_URL}/support.html\n\nVega`,
+  );
 }
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string) {

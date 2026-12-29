@@ -88,6 +88,7 @@ describe('auth (stored procedures)', () => {
     const prefs = await call('PUT', '/me/preferences', { sms: false }, session.token);
     assert.equal(prefs.json().preferences.sms, false);
     assert.equal(prefs.json().preferences.push, true);
+    assert.deepEqual((await call('GET', '/me', undefined, session.token)).json().user.preferences, prefs.json().preferences); // for the switch in the app
   });
 
   it('rotates refresh tokens and detects reuse', async () => {

@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "docs:gen": "tsx scripts/gen-docs.ts",
     "db:local": "tsx scripts/local-db.ts",
-    "test": "tsx --test --test-concurrency=1 --test-timeout=240000 test/auth.test.ts test/phase2.test.ts test/service-boy.test.ts test/bookings.test.ts test/customer.test.ts test/pricing.test.ts test/phase3.test.ts test/phase4.test.ts test/errors.test.ts test/service-booking.test.ts test/location.test.ts test/docs.test.ts test/mailer.test.ts test/payments.test.ts test/coupons.test.ts test/places.test.ts test/push.test.ts test/tax.test.ts",
+    "test": "tsx --test --test-concurrency=1 --test-timeout=240000 test/auth.test.ts test/phase2.test.ts test/service-boy.test.ts test/bookings.test.ts test/customer.test.ts test/pricing.test.ts test/phase3.test.ts test/phase4.test.ts test/errors.test.ts test/service-booking.test.ts test/location.test.ts test/docs.test.ts test/mailer.test.ts test/payments.test.ts test/coupons.test.ts test/places.test.ts test/push.test.ts test/tax.test.ts test/account.test.ts",
     "mail:test": "tsx scripts/test-email.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "db:apply": "tsx scripts/apply-sql.ts"

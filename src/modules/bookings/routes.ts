@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { one, rows, scalar } from '../../db/pg';
-import { authenticate, authorize } from '../../plugins/auth';
+import { authenticate, authorize, identify } from '../../plugins/auth';
 import { bearer, errors, IdParams, offsetOf } from '../../schemas/common';
 import { BookingDto, FlowConfigDto, PricingDto, QuoteDto, QuoteResponse, ReviewDto, SlotDto, SlotsDto } from '../../schemas/booking';
 import type { AppPlugin } from '../../types/app';
@@ -155,12 +155,14 @@ export const bookingRoutes: AppPlugin = async (app) => {
 
   app.post('/bookings/quote', {
     config: { rateLimit: strictLimit(60) },
+    preValidation: identify,
     schema: {
       ...pub,
       summary: 'Price a booking and list the vendors that can do it',
       description:
         'No login needed, so guests can compare prices. The server always computes the price. The sales tax depends on the address: send `location` and its `city` and `state`. `QUOTE_REQUIRED` (400) means the chosen option (e.g. an enterprise office) needs a custom quote. ' +
-        'With `serviceId` the quote uses that vendor service and `vendors` holds only its vendor (empty when the vendor is closed or does not offer it in the area).',
+        'With `serviceId` the quote uses that vendor service and `vendors` holds only its vendor (empty when the vendor is closed or does not offer it in the area). ' +
+        'A signed-in customer does not see vendors who blocked them or whom they blocked.',
       body: QuoteBody,
       response: { 200: QuoteResponse, ...errors(400, 404, 409, 429) },
     },
@@ -171,12 +173,13 @@ export const bookingRoutes: AppPlugin = async (app) => {
       const free = new Set((await rows<{ vendorId: string }>('fn_vendors_free_at', [ids, scheduledAt])).map((r) => r.vendorId));
       return new Set(ids.filter((id) => !free.has(id)));
     };
+    const blocked = new Set(req.auth?.role === 'user' ? (await rows<{ vendorId: string }>('fn_blocked_vendors', [req.auth.id])).map((r) => r.vendorId) : []);
     if (serviceId) {
       const { service, quote } = await serviceQuote(serviceId, category, selections as Selections, req.body);
       const inArea = location
         ? await scalar<boolean>('fn_service_near', [service.id, location.latitude, location.longitude])
         : !areaId || service.areaIds.includes(areaId);
-      const vendor = inArea ? (await rows<Vendor>('fn_vendors_for_booking', [service.categoryId, location ? null : areaId ?? null])).find((v) => v.id === service.vendorId) : undefined;
+      const vendor = inArea && !blocked.has(service.vendorId) ? (await rows<Vendor>('fn_vendors_for_booking', [service.categoryId, location ? null : areaId ?? null])).find((v) => v.id === service.vendorId) : undefined;
       const busy = vendor ? await busyAt([vendor.id]) : null;
       return {
         quote,
@@ -186,7 +189,7 @@ export const bookingRoutes: AppPlugin = async (app) => {
     if (category === 'service') throw new AppError(400, 'VALIDATION_ERROR', 'serviceId is required');
     const [rules, taxRate] = await Promise.all([loadRules(category), taxRateAt(req.body, null)]);
     const quote = computeQuote(category, selections as Selections, rules, taxRate);
-    const candidates = await rows<Vendor>('fn_vendors_for_booking', [quote.categoryId, location ? null : areaId ?? null]);
+    const candidates = (await rows<Vendor>('fn_vendors_for_booking', [quote.categoryId, location ? null : areaId ?? null])).filter((v) => !blocked.has(v.id));
     const byVendor = await loadVendorRules(category, candidates.map((v) => v.id));
     let offers: Offer[];
     if (location) {

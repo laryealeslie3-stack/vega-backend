@@ -9,6 +9,7 @@ import { notificationRoutes } from '../modules/notifications/routes';
 import { couponRoutes } from '../modules/coupons/routes';
 import { paymentRoutes } from '../modules/payments/routes';
 import { placeRoutes } from '../modules/places/routes';
+import { reportRoutes } from '../modules/reports/routes';
 import { serviceBoyJobRoutes } from '../modules/service-boy/jobs.routes';
 import { serviceBoyRoutes } from '../modules/service-boy/routes';
 import { uploadRoutes } from '../modules/uploads/routes';
@@ -32,6 +33,7 @@ export const apiRoutes: AppPlugin = async (api) => {
   await api.register(serviceBoyJobRoutes);
   await api.register(notificationRoutes);
   await api.register(chatRoutes);
+  await api.register(reportRoutes);
   await api.register(uploadRoutes);
   await api.register(adminRoutes);
 };

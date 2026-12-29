@@ -1,7 +1,7 @@
 # API endpoint catalogue
 
 > Generated from the live OpenAPI spec by `npm run docs:gen` — do not edit by hand.
-> 190 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+> 196 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
 
 ## Coupons
 
@@ -38,8 +38,16 @@
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| `GET` | `/api/v1/bookings/{id}/block` | Bearer | Is this chat blocked? |
+| `PUT` | `/api/v1/bookings/{id}/block` | Bearer | Block the other side of the chat, or take it back |
 | `GET` | `/api/v1/bookings/{id}/messages` | Bearer | Messages of a booking (oldest first) |
 | `POST` | `/api/v1/bookings/{id}/messages` | Bearer | Send a message |
+
+## Reports
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `POST` | `/api/v1/reports` | Bearer | Report a chat, a booking or a review |
 
 ## Uploads
 
@@ -88,6 +96,13 @@
 | `GET` | `/api/v1/admin/taxes` | Bearer | Sales tax of each city |
 | `PUT` | `/api/v1/admin/taxes` | Bearer | Set the sales tax of a city |
 
+## Admin: Reports
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| `GET` | `/api/v1/admin/reports` | Bearer | Reports of customers, vendors and service boys |
+| `PATCH` | `/api/v1/admin/reports/{id}/close` | Bearer | Close a report |
+
 ## Auth
 
 Register, login (email + Google), token refresh, password reset
@@ -111,6 +126,7 @@ Current user profile, preferences and push tokens
 |---|---|---|---|
 | `GET` | `/api/v1/me` | Bearer | Current user |
 | `PUT` | `/api/v1/me` | Bearer | Update profile |
+| `POST` | `/api/v1/me/delete` | Bearer | Delete my account for good |
 | `POST` | `/api/v1/me/device-tokens` | Bearer | Register a push-notification device token |
 | `POST` | `/api/v1/me/device-tokens/remove` | Bearer | Stop push notifications on this device (when logging out) |
 | `PUT` | `/api/v1/me/preferences` | Bearer | Update notification preferences |
