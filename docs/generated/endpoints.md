@@ -1,7 +1,7 @@
 # API endpoint catalogue
 
 > Generated from the live OpenAPI spec by `npm run docs:gen` — do not edit by hand.
-> 196 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
+> 197 endpoints. Interactive version: `/docs` (Swagger UI). Base path `/api/v1` unless shown otherwise.
 
 ## Coupons
 
@@ -23,6 +23,7 @@
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| `GET` | `/api/v1/places/position` | Public | Position of a typed place |
 | `GET` | `/api/v1/places/search` | Public | Address suggestions while typing |
 
 ## Notifications

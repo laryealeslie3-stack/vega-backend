@@ -85,6 +85,7 @@ db/migrations/              numbered, idempotent SQL: tables, views, functions (
   020_home_banners.sql        up to 4 home page banners chosen by an admin; only the pictures in use are kept
   021_service_boy_record.sql  offline service boys get no new jobs; their app shows the value of finished jobs as a record
   030_delete_account_and_reports.sql  people delete their account themselves; reports, blocked chats, hidden words
+  031_areas_customers_find.sql  a proposed area goes live with its vendor; the radius of the admin counts for all vendors
   018_area_force_delete.sql   admin can delete an area that is in use after confirming; its vendors are notified
 scripts/                    apply-sql.ts (migration runner), create-admin.ts, local-db.ts (embedded Postgres), gen-docs.ts (generated docs)
 docs/                       ARCHITECTURE, DESIGN, WORKFLOWS, UI_REQUIREMENTS, generated/ and ui-audit/ (index: docs/README.md)

@@ -105,6 +105,23 @@ describe('services by location', () => {
     assert.deepEqual(await names(eightMiles), ['Alpha Clean', 'Beta Clean']);
   });
 
+  it('a new radius of the admin counts for vendors who added the area with its old radius', async () => {
+    const area = (await call('POST', '/admin/areas', { name: 'Wide', city: 'Bengaluru', state: 'KA', coordinates: { lat: here.latitude, lng: here.longitude }, radius: 10 }, admin)).json();
+    const added = await call('POST', '/vendor/locations', { name: 'Wide', city: 'Bengaluru', state: 'KA', radius: 10 }, vendors.Alpha.token);
+    assert.deepEqual([added.json().serviceRadius, added.json().areaIsActive], [10, true], added.body);
+    await call('PUT', `/admin/areas/${area.id}`, { radius: 15 }, admin);
+    const mine = async () => (await call('GET', '/vendor/locations', undefined, vendors.Alpha.token)).json().find((l: any) => l.id === area.id);
+    assert.equal((await mine()).serviceRadius, 15);
+    // the services he has can be offered there too
+    assert.deepEqual(await names(elevenMiles), []);
+    assert.equal((await call('PUT', `/vendor/services/${vendors.Alpha.serviceId}`, { areaIds: [areas.a, area.id] }, vendors.Alpha.token)).statusCode, 200);
+    assert.deepEqual(await names(elevenMiles), ['Alpha Clean']);
+    await call('PATCH', `/admin/areas/${area.id}/toggle`, {}, admin);
+    assert.equal((await mine()).areaIsActive, false);
+    assert.deepEqual(await names(elevenMiles), []);
+    await call('DELETE', `/admin/areas/${area.id}?force=true`, undefined, admin);
+  });
+
   it('compares real services, by price and by the chosen time', async () => {
     const quote = (extra: object) => call('POST', '/bookings/quote', { category: 'home', selections, location: here, ...extra });
     const offers = (await quote({})).json().vendors;

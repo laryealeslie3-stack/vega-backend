@@ -69,6 +69,15 @@ it('suggests addresses a cleaner can go to', async (t) => {
   ]);
   assert.equal(wide[0].searchParams.get('bbox'), '71.40,25.30,81.40,35.30');
 
+  // a service area can be a whole city
+  answer = () => Response.json({ features: [place({ type: 'city', osm_value: 'city', name: 'San Diego' })] });
+  const position = async () => (await app.inject({ method: 'GET', url: '/api/v1/places/position?q=San Diego, CA' })).json();
+  assert.deepEqual(await position(), { position: { latitude: 40.75, longitude: -73.98 } });
+  answer = () => Response.json({ features: [] });
+  assert.deepEqual(await position(), { position: null });
+  answer = () => new Response('busy', { status: 503 });
+  assert.deepEqual(await position(), { position: null });
+
   assert.equal((await search('q=ab')).status, 400);
   answer = () => new Response('busy', { status: 503 });
   assert.deepEqual((await search('q=main street')).body, { available: false, addresses: [] });

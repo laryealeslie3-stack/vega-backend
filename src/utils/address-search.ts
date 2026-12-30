@@ -69,6 +69,28 @@ export async function searchAddresses(query: string, near?: Position): Promise<F
   return close?.length === 0 ? ask(query, near, 5) : close;
 }
 
+async function load(params: URLSearchParams): Promise<Feature[]> {
+  const res = await fetch(`${env.ADDRESS_SEARCH_URL}?${params}`, {
+    headers: { 'User-Agent': 'vega-backend/1.0' },
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(`status ${res.status}`);
+  return ((await res.json()) as { features: Feature[] }).features;
+}
+
+/** Where a typed place is; cities count too. null = not found, or the service does not answer */
+export async function findPosition(query: string): Promise<Position | null> {
+  try {
+    const [best] = await load(new URLSearchParams({ q: query, limit: '1', lang: 'en' }));
+    if (!best) return null;
+    const [longitude, latitude] = best.geometry.coordinates;
+    return { latitude, longitude };
+  } catch (err) {
+    console.error('[address search] failed:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 /** One question to the service; `degrees` is how far from `near` a result may be (1 = about 70 miles) */
 async function ask(query: string, near?: Position, degrees = 1): Promise<FoundAddress[] | null> {
   const params = new URLSearchParams({ q: query, limit: '12', lang: 'en' });
@@ -84,12 +106,7 @@ async function ask(query: string, near?: Position, degrees = 1): Promise<FoundAd
   const before = kept.get(key);
   if (before && before.until > Date.now()) return before.found;
   try {
-    const res = await fetch(`${env.ADDRESS_SEARCH_URL}?${params}`, {
-      headers: { 'User-Agent': 'vega-backend/1.0' },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    const found = toAddresses(((await res.json()) as { features: Feature[] }).features, query);
+    const found = toAddresses(await load(params), query);
     kept.delete(key);
     if (kept.size >= KEEP_MAX) kept.delete(kept.keys().next().value!);
     kept.set(key, { until: Date.now() + KEEP_MS, found });

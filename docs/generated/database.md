@@ -1,7 +1,7 @@
 # Database reference
 
 > Generated from a PostgreSQL with every migration applied (schema `vega`), by `npm run docs:gen` — do not edit by hand.
-> 49 tables · 17 views · 232 `fn_*` functions · migrations: 001_schema, 002_auth_functions, 003_vendor_catalog, 004_ui_alignment, 005_service_boy_basics, 006_bookings_core, 007_dashboards_store, 008_customer_extras, 009_pricing_text_and_vendor_overrides, 010_vendor_approval_and_area_delete, 011_ui_pricing_alignment, 012_app_fields, 013_customer_actions_and_admin, 014_earnings_notifications_chat, 015_booking_flow_steps, 016_vendor_service_bookings, 017_location_matching, 018_area_force_delete, 019_service_extras_opt_in, 020_home_banners, 021_service_boy_record, 022_password_reset_code, 023_payments, 024_coupons, 025_push, 026_lost_answers_and_quotes, 027_moved_address, 028_vendor_home_and_order, 029_sales_tax_by_city, 030_delete_account_and_reports.
+> 49 tables · 17 views · 232 `fn_*` functions · migrations: 001_schema, 002_auth_functions, 003_vendor_catalog, 004_ui_alignment, 005_service_boy_basics, 006_bookings_core, 007_dashboards_store, 008_customer_extras, 009_pricing_text_and_vendor_overrides, 010_vendor_approval_and_area_delete, 011_ui_pricing_alignment, 012_app_fields, 013_customer_actions_and_admin, 014_earnings_notifications_chat, 015_booking_flow_steps, 016_vendor_service_bookings, 017_location_matching, 018_area_force_delete, 019_service_extras_opt_in, 020_home_banners, 021_service_boy_record, 022_password_reset_code, 023_payments, 024_coupons, 025_push, 026_lost_answers_and_quotes, 027_moved_address, 028_vendor_home_and_order, 029_sales_tax_by_city, 030_delete_account_and_reports, 031_areas_customers_find.
 
 Legend: **in use** = read or written by the current API; **reserved** = created up front for a later module (payments, chat, reviews, ...), no endpoint touches it yet.
 
@@ -83,6 +83,7 @@ erDiagram
   service_areas {
     uuid id PK
     text name
+    uuid proposed_by FK
   }
   categories {
     uuid id PK
@@ -131,6 +132,7 @@ erDiagram
   vendors ||--o{ vendor_categories : "vendor_id"
   service_areas ||--o{ vendor_areas : "area_id"
   vendors ||--o{ vendor_areas : "vendor_id"
+  vendors ||--o{ service_areas : "proposed_by"
   categories ||--o{ services : "category_id"
   vendors ||--o{ services : "vendor_id"
   service_areas ||--o{ service_area_map : "area_id"
@@ -151,7 +153,7 @@ erDiagram
 | `vendor_documents` | reserved | 5 |
 | `vendor_categories` | in use | 2 |
 | `vendor_areas` | in use | 5 |
-| `service_areas` | in use | 11 |
+| `service_areas` | in use | 12 |
 | `categories` | in use | 10 |
 | `services` | in use | 17 |
 | `service_area_map` | in use | 2 |

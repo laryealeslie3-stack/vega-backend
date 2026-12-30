@@ -31,7 +31,7 @@ export const VendorApplyBody = z.object({
     pincode: z.string().trim().max(12).optional(),
     coordinates: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional(),
     radius: z.number().positive().max(500).optional(),
-  }).optional().describe('Used only when `areaIds` is empty. The area is created inactive; an admin activates it'),
+  }).optional().describe('Used only when `areaIds` is empty. The area is created inactive; it goes live when an admin approves the vendor'),
 }).refine((b) => (b.areaIds?.length ?? 0) > 0 || b.serviceArea, { message: 'Please select at least one serviceable area', path: ['areaIds'] });
 
 export const ProfileBody = z.object({

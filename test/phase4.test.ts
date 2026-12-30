@@ -254,6 +254,8 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
     assert.equal((await call('GET', '/service-boy/profile', undefined, boyToken)).json().workingHours, '9 AM - 9 PM');
   });
 
+  let proposed = { area: '', vendor: '' };
+  const areaNames = async () => (await call('GET', '/areas')).json().map((a: any) => a.name).sort();
   it('vendor sign-up can propose a new area: it is created inactive and admins are told', async () => {
     const body = {
       ownerName: 'Nia New', email: `nia${stamp}@example.com`, phone: '5557778888', password: 'secret1', businessName: 'Queens Clean',
@@ -267,6 +269,7 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
     assert.deepEqual((await call('GET', '/areas')).json().map((a: any) => a.name), ['Manhattan']); // the new one is not public
     const queens = (await call('GET', '/admin/areas', undefined, adminToken)).json().find((a: any) => a.name === 'Queens');
     assert.equal(queens.isActive, false);
+    proposed = { area: queens.id, vendor: r.json().vendorId };
     const req = (await call('GET', `/admin/vendor-requests/${r.json().vendorId}`, undefined, adminToken)).json();
     assert.equal(req.serviceableAreas[0].name, 'Queens');
     assert.equal(req.businessInfo.city, 'New York');
@@ -276,4 +279,24 @@ describe('phase 4: earnings, notifications, chat, favourites, uploads', () => {
     // the same proposal again reuses the area instead of failing on a duplicate name
     assert.equal((await call('POST', '/vendor/register', { ...body, email: `nia2${stamp}@example.com` })).statusCode, 400); // area is not active yet: an admin must activate it first
   });
+
+  it('approving the vendor switches the proposed area on, unless an admin decided about it', async () => {
+    const approve = (id: string) => call('PATCH', `/admin/vendors/${id}/approve`, {}, adminToken);
+    assert.equal((await approve(proposed.vendor)).statusCode, 200);
+    assert.deepEqual(await areaNames(), ['Manhattan', 'Queens']);
+    const queens = (await call('GET', '/admin/areas', undefined, adminToken)).json().find((a: any) => a.name === 'Queens');
+    assert.deepEqual([queens.isActive, queens.radius, queens.vendorsCount], [true, 10, 1]);
+
+    const other = await call('POST', '/vendor/register', {
+      ownerName: 'Bo Bronx', email: `bo${stamp}@example.com`, phone: '5557779999', password: 'secret1', businessName: 'Bronx Clean',
+      businessDescription: 'We clean homes and offices across the Bronx.', categoryIds: [homeCat], serviceArea: { name: 'Bronx', city: 'New York', state: 'NY' },
+    });
+    const bronx = (await call('GET', '/admin/areas', undefined, adminToken)).json().find((a: any) => a.name === 'Bronx');
+    for (const isActive of [true, false]) assert.equal((await call('PATCH', `/admin/areas/${bronx.id}/toggle`, {}, adminToken)).json().isActive, isActive);
+    assert.equal((await approve(other.json().vendorId)).statusCode, 200);
+    assert.deepEqual(await areaNames(), ['Manhattan', 'Queens']);
+    // leave the lists as they were
+    await pool.query('DELETE FROM vega.service_areas WHERE id = ANY ($1)', [[bronx.id, proposed.area]]);
+  });
+
 });

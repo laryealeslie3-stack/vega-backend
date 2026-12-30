@@ -52,6 +52,7 @@ export const LocationDto = z.object({
   id: uuid.describe('Area ID'), vendorId: uuid, name: z.string(), city: z.string(), state: z.string(), pincode: nstr,
   address: z.string(), coordinates: z.object({ lat: z.number(), lng: z.number() }).optional(),
   serviceRadius: z.number().nullable(), operatingHours: z.array(z.unknown()), isActive: z.boolean(), createdAt: iso,
+  areaIsActive: z.boolean().describe('false: Vega switched the area off, so customers there find no services'),
 });
 
 export const ServiceStatus = z.enum(['pending', 'approved', 'rejected', 'inactive']);

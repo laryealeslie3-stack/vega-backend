@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { strictLimit } from '../../plugins/security';
 import { errors } from '../../schemas/common';
 import type { AppPlugin } from '../../types/app';
-import { searchAddresses } from '../../utils/address-search';
+import { findPosition, searchAddresses } from '../../utils/address-search';
 
 const AddressDto = z.object({
   line: z.string().describe('For the address field, e.g. "350 5th Avenue"'),
@@ -31,4 +31,15 @@ export const placeRoutes: AppPlugin = async (app) => {
     const addresses = await searchAddresses(q, latitude !== undefined && longitude !== undefined ? { latitude, longitude } : undefined);
     return { available: addresses !== null, addresses: addresses ?? [] };
   });
+
+  app.get('/places/position', {
+    config: { rateLimit: strictLimit(60) },
+    schema: {
+      tags: ['Places'],
+      summary: 'Position of a typed place',
+      description: 'For a service area, a city or an address the phone itself cannot find. `position` is null when it is not found.',
+      querystring: z.object({ q: z.string().trim().min(3).max(250) }),
+      response: { 200: z.object({ position: z.object({ latitude: z.number(), longitude: z.number() }).nullable() }), ...errors(400) },
+    },
+  }, async (req) => ({ position: await findPosition(req.query.q) }));
 };
